@@ -98,20 +98,20 @@ def group_orders(orders):
         ('В очікуванні обробки', pending),
         ('Відправлені', sent),
     ]
-    return [{'label': label, 'items': items} for label, items in groups if items]
+    return [{'label': label, 'items': items, 'pinned': items is pinned} for label, items in groups if items]
 
 
 @register.filter(name='group_preorders')
 def group_preorders(orders):
-    """Групи за станом поставки; порядок — як у state_priority кверісету."""
+    """Закріплені зверху, далі групи за станом поставки; порядок — як у сортуванні кверісету."""
     buckets = {}
     for order in orders:
         meta = preorder_state_meta(order)
-        key = (meta['order'], meta['label'])
+        key = (-1, 'Закріплені') if order.isPinned else (meta['order'], meta['label'])
         buckets.setdefault(key, []).append(order)
     return [
-        {'label': label, 'items': items}
-        for (_order, label), items in sorted(buckets.items(), key=lambda kv: kv[0][0])
+        {'label': label, 'items': items, 'pinned': order == -1}
+        for (order, label), items in sorted(buckets.items(), key=lambda kv: kv[0][0])
     ]
 
 

@@ -4,7 +4,7 @@
     {% include 'partials/preorders/_preorders_table.html' %}
 {% elif orders and orders_group_by_status %}
     {% for group in orders|group_preorders %}
-        <div class="oc-group">{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></div>
+        <div class="oc-group{% if group.pinned %} oc-group--pinned{% endif %}">{% if group.pinned %}<i class="bi bi-pin-angle-fill" aria-hidden="true"></i>{% endif %}{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></div>
         {% include 'partials/preorders/_preorders_block.html' with block_orders=group.items %}
     {% endfor %}
 {% elif orders %}

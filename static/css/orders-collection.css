@@ -110,6 +110,13 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* закріплені: колір той самий, що в піна на картці */
+.oc-group--pinned, .oc-table .oc-tr-group.oc-group--pinned > th { color: var(--oc-red); }
+.oc-group--pinned i { font-size: .85rem; line-height: 1; }
+.oc-tr-group.oc-group--pinned i { margin-right: 6px; }
+.oc-group.oc-group--pinned::after { background: var(--oc-red); opacity: .3; }
+.oc-orders .oc-group--pinned .oc-group-count { background: var(--oc-red-soft); color: var(--oc-red); }
+
 /* ---------- спільні атоми ---------- */
 .oc-chip {
     display: inline-flex;

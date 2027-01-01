@@ -15,7 +15,7 @@
         <tbody>
             {% if orders_group_by_status %}
                 {% for group in orders|group_preorders %}
-                    <tr class="oc-tr-group"><th colspan="7" scope="colgroup">{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></th></tr>
+                    <tr class="oc-tr-group{% if group.pinned %} oc-group--pinned{% endif %}"><th colspan="7" scope="colgroup">{% if group.pinned %}<i class="bi bi-pin-angle-fill" aria-hidden="true"></i>{% endif %}{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></th></tr>
                     {% for order in group.items %}{% include 'partials/preorders/preorder_card_tr.html' %}{% endfor %}
                 {% endfor %}
             {% else %}

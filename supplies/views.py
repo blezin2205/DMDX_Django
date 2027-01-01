@@ -1521,7 +1521,7 @@ def preorders_list_refresh(request):
         all_preorders = all_preorders.filter(place_id=client_id)
         orders = orders.filter(place_id=client_id)
         base_url = reverse('agreementsForClient', args=[client_id])
-    page = _preorders_page(PreorderFilter(request.POST, queryset=orders).qs, request.POST.get('page'))
+    page = _preorders_page(PreorderFilter(request.POST, queryset=orders).qs, request.POST, request.POST.get('page'))
     list_url = _preorders_list_url(base_url, request.POST, page.number)
     response = render(request, 'partials/preorders/preorders_panel.html', {
         'orders': page,
@@ -1552,7 +1552,7 @@ def orders_analytics(request):
 
 def _preorders_list_select_related(qs):
     """Картки списку звертаються до userCreated, place та place.city_ref — без цього сотні N+1."""
-    return qs.select_related('userCreated', 'place', 'place__city_ref')
+    return qs.select_related('userCreated', 'place', 'place__city_ref').prefetch_related('userCreated__groups')
 
 
 def _preorder_state_priority_qs(qs):
@@ -1585,17 +1585,19 @@ def _preorders_list_queryset(user, *, is_archive):
         qs = PreOrder.objects.all()
     qs = qs.filter(isClosed=is_archive)
     qs = _preorder_state_priority_qs(qs)
-    if is_client:
-        return qs.order_by('isComplete', 'state_priority', '-id')
     return qs.order_by('-isPinned', 'isComplete', 'state_priority', '-id')
 
 
 PREORDERS_PER_PAGE = 20
+# передзамовлення в роботі показуємо всі одразу, без сторінок
+PREORDERS_UNPAGED_STATES = {'awaiting_from_customer', 'accepted_by_customer', 'Awaiting'}
 
 
-def _preorders_page(queryset, page_number):
-    """Пагінація списку передзамовлень; select_related лише для сторінки, що рендериться."""
-    paginator = Paginator(queryset, PREORDERS_PER_PAGE)
+def _preorders_page(queryset, data, page_number):
+    """Сторінка списку передзамовлень; select_related лише для тих, що рендеряться."""
+    states = set(data.getlist('state_of_delivery'))
+    unpaged = states and states <= PREORDERS_UNPAGED_STATES and data.get('archive_mode') != '1'
+    paginator = Paginator(queryset, max(queryset.count(), 1) if unpaged else PREORDERS_PER_PAGE)
     page = paginator.get_page(page_number)
     page_ids = [p.pk for p in page.object_list]
     if page_ids:
@@ -1701,7 +1703,7 @@ def _preorders_response(request, *, base_url, place=None):
     context = {
         'title': 'Передзамовлення',
         'isArchiveChoosed': is_archive,
-        'orders': _preorders_page(preorder_filter.qs, request.GET.get('page')),
+        'orders': _preorders_page(preorder_filter.qs, data, request.GET.get('page')),
         'preorderFilter': preorder_filter,
         'preorder_tabs': _preorders_tabs(all_preorders),
         'preorders_bulk_allowed': _preorders_bulk_allowed(request.user),
