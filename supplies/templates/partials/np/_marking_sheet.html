@@ -1,0 +1,7 @@
+{% comment %}Аркуш А4 з вибором першої клітинки. Попередній вигляд — static/js/marking-print.js, стилі — marking-print.css.{% endcomment %}
+<div class="np-marking" data-marking data-labels="{{ labels }}" data-total="{{ label_count }}" data-exact="{{ exact|yesno:'1,' }}">
+    <nav class="np-sheet" aria-label="Клітинки аркуша А4">
+        {% for position in positions %}<a href="{% url 'np_marking_print' %}?docs={{ docs }}&amp;position={{ position }}" data-cell="{{ position }}" aria-label="Почати з клітинки {{ position }}"{% if in_modal %} target="_blank" rel="noopener"{% endif %}>{{ position }}</a>{% endfor %}
+    </nav>
+    <p class="np-marking-info" data-marking-info></p>
+</div>

@@ -7,13 +7,14 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from .decorators import unauthenticated_user, allowed_users
 from .access import client_sees_only_own, team_only, visible_to
-from .np_waybills import delete_waybill, unsent_waybills
+from .np_waybills import delete_waybill, marking_print_url, unsent_waybills
 from .np_address import address_from_post, np_call
 from .cart_checkout import (
     book_order_cart, checkout_order_cart, checkout_preorder_cart, find_place, open_preorders,
     order_cart_rows, order_targets, preorder_cart_rows,
 )
 from .generate_order import ORDER_COMMENT_MAX, GenerateOrderError, build_rows, create_booking, create_order
+from .order_merge import can_merge, merge_orders
 from .models import *
 from .serializers import *
 from datetime import date
@@ -1250,6 +1251,26 @@ def _orders_tabs(orders_qs, data, *, with_deadlines):
     ]
 
 
+def _merge_response(user, order_ids):
+    """Об'єднати замовлення й пояснити, що вийшло і що пропущено."""
+    if user.isClient() or not (user.is_staff or user.groups.filter(name='empl').exists()):
+        return JsonResponse({'error': 'У вас немає прав об\'єднувати замовлення.'}, status=403)
+    merged, skipped = merge_orders(order_ids, user)
+    for order in merged:
+        sendPushMsgCart(order)
+    if merged:
+        message = 'Об\'єднано. Нові замовлення: ' + ', '.join(f'№{order.pk}' for order in merged) + '.'
+    else:
+        message = 'Жодного замовлення не об\'єднано. Потрібно щонайменше 2 відкриті замовлення однієї організації.'
+    if skipped:
+        message += '\n\nПропущено:\n' + '\n'.join(skipped)
+    return JsonResponse({
+        'message': message,
+        'merged_order_ids': [order.pk for order in merged],
+        'status': 'success' if merged else 'warning',
+    })
+
+
 @login_required(login_url='login')
 def orders(request):
     isClient = request.user.groups.filter(name='client').exists()
@@ -1280,12 +1301,7 @@ def orders(request):
     if not isClient:
         uncomplete_qs = ordersObj.filter(isComplete=False)
         uncomplete_orders_exists = uncomplete_qs.exists()
-        is_more_then_one_order_exists_for_the_same_place = (
-            uncomplete_qs.values('place_id')
-            .annotate(c=Count('id'))
-            .filter(c__gt=1, place_id__isnull=False)
-            .exists()
-        )
+        is_more_then_one_order_exists_for_the_same_place = can_merge(uncomplete_qs)
 
         if (
             'uncomplete_orders_complete_all_action' in request.POST
@@ -1310,20 +1326,7 @@ def orders(request):
                 })
 
             if 'merge_all_orders_for_the_same_place' in request.POST:
-                print('---------------------merge_all_orders_for_the_same_place--------------------------------')
-                merged_orders = merge_orders(filtered_orders, request.user)
-
-                if not merged_orders:
-                    return JsonResponse({
-                        'message': 'Не було об\'єднано жодного замовлення. Для об\'єднання потрібно щонайменше 2 замовлення для однієї організації',
-                        'status': 'warning'
-                    })
-
-                return JsonResponse({
-                    'message': 'Замовлення успішно об\'єднано',
-                    'merged_order_ids': [order.id for order in merged_orders],
-                    'status': 'success'
-                })
+                return _merge_response(request.user, [order.pk for order in filtered_orders])
 
     if request.method == 'POST':
         # Вибір один на всі дії; для НП беремо з нього лише замовлення з накладною.
@@ -1343,7 +1346,6 @@ def orders(request):
                 messages.info(request, no_documents_message)
                 return redirect('orders')
         for_orders_name_list = [f'№{ordr.id} - {ordr.place}' for ordr in np_orders]
-        listToStr = ','.join(map(str, documentsIdFromOrders))
         if 'remove_all_pinned_orders_action' in request.POST:
             if not (request.user.groups.filter(name='empl').exists() or request.user.is_staff):
                 return HttpResponseForbidden("You don't have permission to perform this action")
@@ -1351,38 +1353,13 @@ def orders(request):
             pinned_orders_exists = pinned_orders.filter(isPinned=True).exists()
             
         if 'print_choosed' in request.POST:
-            print('---------------------PRINT CHOOSED --------------------------------')
-            np_link_print = settings.NOVA_POSHTA_PRINT_MARKING_MULTIPLE_URL_TEMPLATE.format(
-                refs=listToStr,
-                api_key=settings.NOVA_POSHTA_API_KEY
-            )
+            document_ids = unsent_waybills().filter(for_order__in=np_orders).values_list('pk', flat=True)
             return JsonResponse({
-                'url': np_link_print,
-                'open_in_new_tab': True
+                'url': marking_print_url(document_ids),
             })
 
         if 'merge_choosed' in request.POST:
-            print('---------------------merge_choosed--------------------------------')
-            print(request.POST)
-            selected_orders = request.POST.getlist('register_exls_selected_buttons')
-            selected_orders = ordersObj.filter(id__in=selected_orders)
-            merged_orders = merge_orders(selected_orders, request.user)
-            
-            if not merged_orders:
-                return JsonResponse({
-                    'message': 'Не було об\'єднано жодного замовлення. Для об\'єднання потрібно вибрати щонайменше 2 замовлення для однієї організації',
-                    'status': 'warning'
-                })
-                
-            # Count how many orders were merged
-            total_merged = len(merged_orders)
-            total_selected = len(selected_orders)
-            
-            return JsonResponse({
-                'message': f'Замовлення успішно об\'єднано. \n Вибрано {total_selected} замовлень, створено {total_merged} нових об\'єднаних замовлень.',
-                'merged_order_ids': [order.id for order in merged_orders],
-                'status': 'success'
-            })
+            return _merge_response(request.user, request.POST.getlist('register_exls_selected_buttons'))
 
         if 'export_to_excel_choosed' in request.POST:
             print('---------------------export_to_excel_choosed--------------------------------')
@@ -1804,6 +1781,9 @@ def update_order_status_core(order_id_or_obj, user):
     
     try:
         with transaction.atomic():
+            # поки чекали, замовлення могли відправити або об'єднати з іншим
+            if not Order.objects.select_for_update().filter(pk=order.pk, isComplete=False).first():
+                raise ValueError('його вже відправлено, об\'єднано або видалено. Оновіть сторінку.')
             supps = order.supplyinorder_set.all()
             for el in supps:
                 countInOrder = el.count_in_order
@@ -3289,170 +3269,6 @@ def teams_reminders_task():
         for place in place_need_preorder_today:
             place_info += f'{place.name}, {place.city_ref.name}\n'
         notify_staff_reminder(title, place_info.strip(), 'reminder_preorders')
-
-def merge_orders(orders, user):
-    """
-    Merge multiple orders for the same place into a single order.
-    
-    Args:
-        orders: A list of Order objects to merge
-        user: The user who is performing the merge
-        
-    Returns:
-        A list of newly created merged orders
-    """
-    # Step 1: Group orders by place
-    orders_by_place = defaultdict(list)
-    for order in orders:
-        orders_by_place[order.place].append(order)
-    
-    # Step 2: Create new merged orders for each place
-    merged_orders = []
-    for place, orders in orders_by_place.items():
-        # Only process places with more than 1 order
-        if len(orders) <= 1:
-            continue
-            
-        # Initialize aggregated values
-        dateToSend = None
-        documentsId_aggregated = []
-        np_delivery_created_detail_info_aggregated = []
-        status_npp_aggregated = []
-        comment_aggregated = ''
-        
-        # Aggregate values from all orders
-        for order in orders:
-            # Aggregate dateToSend (take the earliest date if multiple exist)
-            if order.dateToSend:
-                if dateToSend is None or order.dateToSend < dateToSend:
-                    dateToSend = order.dateToSend
-            
-            # Aggregate documentsId arrays
-            if order.documentsId:
-                documentsId_aggregated.extend(order.documentsId)
-            
-            # Aggregate comments
-            if order.comment:
-                comment_aggregated += f'{order.comment}\n'
-            if order.npdeliverycreateddetailinfo_set.exists():
-                np_delivery_created_detail_info_aggregated.extend(order.npdeliverycreateddetailinfo_set.all())
-            if order.statusnpparselfromdoucmentid_set.exists():
-                status_npp_aggregated.extend(order.statusnpparselfromdoucmentid_set.all())
-        # Create new order for this place
-        new_order = Order.objects.create(
-            userCreated=user,
-            place=place,
-            dateCreated=timezone.now().date(),
-            isComplete=False,
-            comment=comment_aggregated,
-            isMerged=True,
-            dateToSend=dateToSend,  # This will be None if no orders had a dateToSend
-            documentsId=documentsId_aggregated
-        )
-        new_order.npdeliverycreateddetailinfo_set.add(*np_delivery_created_detail_info_aggregated)
-        new_order.statusnpparselfromdoucmentid_set.add(*status_npp_aggregated)
-        
-        # Extract PreOrder objects from the orders
-        preorders = []
-        for order in orders:
-            if order.for_preorder:
-                preorders.append(order.for_preorder)
-            # Add all related preorders from each order
-            preorders.extend(order.related_preorders.all())
-
-        # Add these PreOrder objects to the related_preorders field
-        new_order.related_preorders.add(*preorders)
-        
-        # Get all SupplyInOrder objects for these orders
-        supply_in_orders = SupplyInOrder.objects.filter(supply_for_order__in=orders)
-        
-        # Separate orders into three categories:
-        # 1. Orders with no preorder or booked order (need merging by supply)
-        # 2. Orders with preorder (need merging by preorder's supply_for_order)
-        # 3. Orders with booked order (need merging by booked order)
-        orders_to_merge_by_supply = [sio for sio in supply_in_orders if sio.supply_in_preorder is None and sio.supply_in_booked_order is None]
-        orders_with_preorder = [sio for sio in supply_in_orders if sio.supply_in_preorder is not None]
-        orders_with_booked = [sio for sio in supply_in_orders if sio.supply_in_booked_order is not None and sio.supply_in_preorder is None]
-        
-        # 1. Handle orders with no preorder or booked order - merge by supply
-        supplies_by_supply = defaultdict(list)
-        for supply_in_order in orders_to_merge_by_supply:
-            if supply_in_order.supply:
-                supplies_by_supply[supply_in_order.supply].append(supply_in_order)
-        
-        for supply, supply_in_orders_list in supplies_by_supply.items():
-            total_count = sum(sio.count_in_order for sio in supply_in_orders_list)
-            template_sio = supply_in_orders_list[0]
-            
-            SupplyInOrder.objects.create(
-                count_in_order=total_count,
-                generalSupply=template_sio.generalSupply,
-                supply=template_sio.supply,
-                supply_in_preorder=template_sio.supply_in_preorder,
-                supply_for_order=new_order,
-                supply_in_booked_order=template_sio.supply_in_booked_order,
-                lot=template_sio.lot,
-                date_expired=template_sio.date_expired,
-                date_created=template_sio.date_created,
-                internalName=template_sio.internalName,
-                internalRef=template_sio.internalRef
-            )
-        
-        # 2. Handle orders with preorder - merge by preorder's supply_for_order
-        preorders_by_key = defaultdict(list)
-        for sio in orders_with_preorder:
-            # Get the PreOrder associated with this SupplyInPreorder
-            # бронь окремо від складу: бронювання зменшується на кількість свого рядка
-            key = (sio.supply_in_preorder, sio.supply, sio.supply_in_booked_order)
-            preorders_by_key[key].append(sio)
-            
-        for sio_list in preorders_by_key.values():
-            total_count = sum(sio.count_in_order for sio in sio_list)
-            template_sio = sio_list[0]
-            
-            SupplyInOrder.objects.create(
-                count_in_order=total_count,
-                generalSupply=template_sio.generalSupply,
-                supply=template_sio.supply,
-                supply_in_preorder=template_sio.supply_in_preorder,
-                supply_for_order=new_order,
-                supply_in_booked_order=template_sio.supply_in_booked_order,
-                lot=template_sio.lot,
-                date_expired=template_sio.date_expired,
-                date_created=template_sio.date_created,
-                internalName=template_sio.internalName,
-                internalRef=template_sio.internalRef
-            )
-        
-        # 3. Handle orders with booked order - merge by booked order
-        booked_by_key = defaultdict(list)
-        for sio in orders_with_booked:
-            booked_by_key[sio.supply_in_booked_order].append(sio)
-        
-        for booked_order, sio_list in booked_by_key.items():
-            total_count = sum(sio.count_in_order for sio in sio_list)
-            template_sio = sio_list[0]
-            
-            SupplyInOrder.objects.create(
-                count_in_order=total_count,
-                generalSupply=template_sio.generalSupply,
-                supply=template_sio.supply,
-                supply_in_preorder=template_sio.supply_in_preorder,
-                supply_for_order=new_order,
-                supply_in_booked_order=booked_order,
-                lot=template_sio.lot,
-                date_expired=template_sio.date_expired,
-                date_created=template_sio.date_created,
-                internalName=template_sio.internalName,
-                internalRef=template_sio.internalRef
-            )
-
-        merged_orders.append(new_order)
-        sendPushMsgCart(new_order)
-        for order in orders:
-            order.delete()
-    
-    return merged_orders
 
 @login_required
 @allowed_users(allowed_roles=['admin', 'empl'])

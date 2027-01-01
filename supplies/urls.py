@@ -242,6 +242,7 @@ urlpatterns = [
     path('np-address-step', NPViews.np_address_step, name='np-address-step'),
     path('search-address-np', NPViews.search_np_address, name='search-address-np'),
     path('create-np_document-for-order/<int:order_id>', NPViews.create_np_document_for_order, name='create_np_document_for_order'),
+    path('np-marking-print', NPViews.np_marking_print, name='np_marking_print'),
     path('np-delivery-detail-info-for-order/<int:order_id>', NPViews.np_delivery_detail_info_for_order, name='np_delivery_detail_info_for_order'),
     path('orders-np-uncompleted-modal-body', NPViews.orders_np_uncompleted_modal_body, name='orders_np_uncompleted_modal_body'),
     path('np_create_ID_button_subscribe/<int:order_id>', NPViews.np_create_ID_button_subscribe, name='np_create_ID_button_subscribe'),

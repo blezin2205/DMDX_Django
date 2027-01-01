@@ -59,15 +59,15 @@ function initNpWaybill() {
         if (result.status === 'success') {
             const card = `#order_preview_cell${result.order_id}`;
             if (document.querySelector(card)) htmx.ajax('POST', `orderCellUpdateNPStatus/${result.order_id}`, { target: card, swap: 'outerHTML' });
-            const printed = !result.url_to_redirect || window.open(result.url_to_redirect, '_blank');
-            if (!form.isConnected) return;
-            if (printed) {
-                $('#npModal').modal('hide');
+            const print = () => { if (result.url_to_redirect) openMarkingPrint(result.url_to_redirect); };
+            const modal = form.closest('.modal');
+            // поки накладна створювалася, вікно могли закрити або відкрити в ньому інше замовлення
+            if (!form.isConnected || !modal.classList.contains('show')) {
+                if (!document.querySelector('.modal.show')) print();
                 return;
             }
-            // браузер заблокував нове вікно — даємо посилання на друк
-            form.innerHTML = '<div class="modal-body"><p class="mb-2">Накладну створено. Браузер не дав відкрити друк сам.</p><a class="crm-btn" target="_blank" rel="noopener"><i class="bi bi-printer"></i>Відкрити друк</a></div>';
-            form.querySelector('a').href = result.url_to_redirect;
+            modal.addEventListener('hidden.bs.modal', print, { once: true });
+            $(modal).modal('hide');
             return;
         }
         buttons.forEach((button) => { button.disabled = false; });

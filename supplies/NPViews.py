@@ -1,12 +1,14 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseRedirect, HttpResponse, FileResponse, JsonResponse
+from django.http import Http404, HttpResponseRedirect, HttpResponse, FileResponse, JsonResponse
 from .NPModels import *
 from django.views.decorators.http import require_POST
 from .access import client_sees_only_own, team_only
 from .decorators import allowed_users
 from .np_address import SEARCH_LIMIT, find_city, refresh_cities, search_addresses
-from .np_waybills import FINAL_STATUS_CODES, delete_waybill, tracking_query
+from .np_waybills import (
+    FINAL_STATUS_CODES, MARKING_POSITIONS, delete_waybill, marking_labels, marking_pdf, marking_print_url, tracking_query,
+)
 from .views import update_order_status_core, _order_singleton_for_card
 from .forms import *
 import json
@@ -257,10 +259,7 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
             url_to_redirect = None
 
             if redirect_url:
-                url_to_redirect = settings.NOVA_POSHTA_PRINT_MARKING_URL_TEMPLATE.format(
-                    ref=ref,
-                    api_key=settings.NOVA_POSHTA_API_KEY
-                )
+                url_to_redirect = marking_print_url([detailInfo.pk])
             
             return url_to_redirect    
         else:
@@ -304,6 +303,37 @@ def create_np_document_for_order(request, order_id):
         'has_sender': sender_places.exists() and request.user.np_contact_sender_ref,
         'waybills': order.waybills(),
     })
+
+
+@team_only
+def np_marking_print(request):
+    """Друк маркування на А4. Без position — вибір першої вільної клітинки (з modal=1 — вміст вікна), з position — PDF."""
+    ids = request.GET.get('docs', '').split(',')
+    if not all(i.isascii() and i.isdecimal() and len(i) < 10 for i in ids):
+        raise Http404
+    documents = list(NPDeliveryCreatedDetailInfo.objects.filter(pk__in=ids).order_by('for_order_id', 'id'))
+    if not documents:
+        raise Http404
+    error = ''
+    position = request.GET.get('position')
+    if position is not None:
+        if position not in map(str, MARKING_POSITIONS):
+            raise Http404
+        pdf, error = marking_pdf([d.ref for d in documents], int(position))
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'inline; filename="np-marking.pdf"'
+            response['Cache-Control'] = 'private, no-store'
+            return response
+    labels, exact = marking_labels(documents)
+    in_modal = 'modal' in request.GET and position is None
+    template = 'partials/np/marking_print_modal.html' if in_modal else 'supplies/nova_poshta/marking_print.html'
+    return render(request, template, {
+        'title': 'Друк маркування', 'documents': documents, 'docs': ','.join(str(d.pk) for d in documents),
+        'positions': MARKING_POSITIONS, 'error': error, 'in_modal': in_modal,
+        # попередній вигляд показує лише перший аркуш
+        'labels': json.dumps(labels[:len(MARKING_POSITIONS)]), 'label_count': len(labels), 'exact': exact,
+    }, status=502 if error else 200)
 
 
 @login_required(login_url='login')

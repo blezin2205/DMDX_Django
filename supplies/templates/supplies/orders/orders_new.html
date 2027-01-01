@@ -9,11 +9,13 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/marking-print.css' %}" type="text/css">
 {% endblock %}
 {% block container_class %}container-fluid crm-page{% endblock %}
 {% block page_title %}{% endblock %}
 
 {% block content %}
+<script src="{% static 'js/marking-print.js' %}"></script>
 <script src="{% static 'js/np-waybill.js' %}"></script>
 {% if request.user.is_staff %}{% include 'partials/orders/order_delete_modal.html' %}{% endif %}
 <div class="modal fade" id="npModal" tabindex="-1" aria-labelledby="npModalLabel" aria-hidden="true">
@@ -457,20 +459,18 @@
             const formData = new FormData(this);
             // Add submitter information to formData
             formData.append(e.submitter.name, e.submitter.value);
-            fetch(this.action, {
+            e.submitter.disabled = true;  // другий клік не надсилає запит удруге
+            readResponse(fetch(this.action, {
                 method: 'POST',
                 body: formData,
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRFToken': csrftoken,
                 }
-            })
-            .then(response => {
-                return response.json();
-            })
+            }))
             .then(data => {
-                if (e.submitter.name === 'print_choosed' && data.open_in_new_tab) {
-                    window.open(data.url, '_blank');
+                if (e.submitter.name === 'print_choosed' && data.url) {
+                    openMarkingPrint(data.url);
                 } else if (e.submitter.name === 'print_choosed') {
                     alert(data.message);
                 } else if (e.submitter.name === 'merge_choosed' || 
@@ -485,8 +485,9 @@
                 }
             })
             .catch(error => {
-                console.error('Error during form submission:', error);
-            });
+                alert(error.message);
+            })
+            .finally(() => { e.submitter.disabled = false; });
         }
     });
 

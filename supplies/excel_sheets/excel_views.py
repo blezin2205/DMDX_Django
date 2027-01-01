@@ -29,6 +29,7 @@ from supplies.models import (
     SupplyInOrder,
     SupplyInPreorder,
 )
+from supplies.order_merge import can_merge
 from supplies.query_utils import devices_list_queryset, orders_with_unsent_np_document
 
 
@@ -144,14 +145,16 @@ def register_exls_selected_buttons(request):
     """Кнопки масових дій для вибраних замовлень. Дії НП — лише якщо серед них є накладні."""
     selected_orders = request.POST.getlist('register_exls_selected_buttons')
     np_count = deletable_waybill_count = 0
+    merge_button_available = False
     if selected_orders:
         orders = Order.objects.filter(pk__in=selected_orders, isComplete=False).prefetch_related(
             'npdeliverycreateddetailinfo_set', 'statusnpparselfromdoucmentid_set')
         deletable_waybill_count = sum(waybill.is_deletable for order in orders for waybill in order.waybills())
         np_count = orders_with_unsent_np_document(Order.objects.filter(pk__in=selected_orders)).count()
+        merge_button_available = can_merge(Order.objects.filter(pk__in=selected_orders))
     return render(request, 'partials/register_butons_for_seelcted_orders.html', {
         'cheked': len(selected_orders) > 0,
-        'merge_button_available': len(selected_orders) > 1,
+        'merge_button_available': merge_button_available,
         'np_count': np_count,
         'deletable_waybill_count': deletable_waybill_count,
     })

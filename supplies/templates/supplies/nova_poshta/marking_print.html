@@ -1,0 +1,18 @@
+{% extends 'supplies/base/base.html' %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/marking-print.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+<script src="{% static 'js/marking-print.js' %}"></script>
+<div class="crm oc">
+<header class="crm-head"><h1>{{ title }}</h1></header>
+{% if error %}<p class="md-error" role="alert">{{ error }}</p>{% endif %}
+<p>Виберіть першу вільну клітинку на аркуші А4.</p>
+{% include 'partials/np/_marking_sheet.html' %}
+</div>
+{% endblock %}
