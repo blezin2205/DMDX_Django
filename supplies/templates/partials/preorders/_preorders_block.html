@@ -1,0 +1,11 @@
+{% if block_orders %}
+{% if preorders_view_mode == 'rows' %}
+    <div class="oc-rows">
+        {% for order in block_orders %}{% include 'partials/preorders/preorder_card_row.html' %}{% endfor %}
+    </div>
+{% else %}
+    <div class="oc-grid">
+        {% for order in block_orders %}{% include 'partials/preorders/preorder_card_tile.html' %}{% endfor %}
+    </div>
+{% endif %}
+{% endif %}

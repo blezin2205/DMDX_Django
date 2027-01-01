@@ -1,0 +1,10 @@
+{% comment %}Рядок довідника (місто або категорія). Назва редагується на місці; counts — що зникне разом із записом.{% endcomment %}
+<tr id="dir-{{ row.id }}" data-name="{{ row.name|default:'' }}"{% if saved %} class="ex-saved"{% endif %}>
+    <td class="ex-dirname"><form hx-post="{% url directory.update row.id %}" hx-target="#dir-{{ row.id }}" hx-swap="outerHTML">
+        {% csrf_token %}<input type="text" name="name" value="{% if error %}{{ typed }}{% else %}{{ row.name|default:'' }}{% endif %}" aria-label="Назва" required maxlength="50" autocomplete="off"{% if error %} class="is-bad"{% endif %}>
+        <button type="submit" class="oc-iconbtn" title="Зберегти назву" aria-label="Зберегти назву"{% if not error %} hidden{% endif %}><i class="bi bi-check-lg"></i></button>
+        {% if error %}<p class="ex-err">{{ error }}</p>{% endif %}
+    </form></td>
+    {% for label, count, link in row.counts %}<td class="ex-count" data-label="{{ label }}"{% if count %} data-count="{{ count }}"{% endif %}>{% if count and link %}<a href="{{ link }}">{{ count }}</a>{% else %}{{ count|default:"" }}{% endif %}</td>{% endfor %}
+    <td class="ex-act"><button type="button" class="oc-iconbtn" data-delete="{% url directory.delete row.id %}" title="Видалити" aria-label="Видалити «{{ row.name }}»"><i class="bi bi-trash"></i></button></td>
+</tr>

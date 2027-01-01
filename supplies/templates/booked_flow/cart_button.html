@@ -1,18 +1,9 @@
-{% load mathfilters %}
-{% load myapp_extras %}
-
-<button hx-post="{% url 'add_sup_to_booked_cart' supp.id %}"
-         hx-target="closest td"
-         hx-swap="innerHTML"
-         class="btn btn-sm add-btn {% if supp.get_sub_el_with_in_cart %} disabled {% endif %}"
-         style="border-color: black; min-width: 35px; background-color: {% if supp.bookedsupplyinorderincart %} #ff8800 {% else %} orange {% endif %}">
-    {% if supp.bookedsupplyinorderincart %}{{ supp.bookedsupplyinorderincart.count_in_order }}{% else %}<i class="bi bi-cart-plus"></i>{% endif %}
-</button>
+{% with in_cart=supp.bookedsupplyinorderincart.count_in_order %}
+<button type="button" class="btn btn-sm add-btn" hx-post="{% url 'add_sup_to_booked_cart' supp.id %}" hx-target="closest tr.main_tr" hx-swap="outerHTML"
+        title="{% if in_cart %}У кошику: {{ in_cart }}{% if supp.free_count %}. Додати ще 1{% endif %}{% elif supp.free_count %}Додати в кошик{% else %}Усе вже в замовленні{% endif %}"{% if not supp.free_count %} disabled{% endif %}>{% if in_cart %}{{ in_cart }}{% else %}<i class="bi bi-cart-plus"></i>{% endif %}</button>
+{% endwith %}
 {% if request.user.is_staff %}
-<button hx-delete="{% url 'delete_sup_from_booked_sups' supp.id %}"
-         hx-target="closest tr.main_tr"
-         hx-swap="outerHTML"
-        hx-confirm="Видалити {{ supp.count_in_order }}шт. {{ supp.generalSupply.name }} з бронювання для: {{ supp.supply_for_place.name }} ?"
-        style="border-color: black; min-width: 35px;"
-         class="btn btn-sm btn-danger ms-2"><i class="bi bi-trash"></i></button>
+<button type="button" class="oc-iconbtn oc-iconbtn--danger" hx-delete="{% url 'delete_sup_from_booked_sups' supp.id %}" hx-target="closest tr.main_tr" hx-swap="outerHTML"
+        hx-confirm="Зняти з броні {{ supp.count_not_in_orders }} шт. {{ supp.generalSupply.name }}, LOT {{ supp.supply.supplyLot|default_if_none:'—' }}?"
+        title="{% if supp.count_not_in_orders %}Зняти бронь{% else %}Усе вже в замовленні{% endif %}" aria-label="Зняти бронь"{% if not supp.count_not_in_orders %} disabled{% endif %}><i class="bi bi-trash"></i></button>
 {% endif %}

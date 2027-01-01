@@ -1,5 +1,6 @@
 import django_filters
 from .models import *
+from .np_waybills import filter_orders_by_np_state
 from django import forms
 from django_filters import CharFilter, ChoiceFilter, ModelChoiceFilter
 from django.db.models import Exists, OuterRef, Q, Prefetch, CharField
@@ -15,6 +16,7 @@ class ChildSupplyFilter(django_filters.FilterSet):
     name = CharFilter(field_name='general_supply__name', lookup_expr='icontains', label='Назва товару')
     ref = CharFilter(field_name='general_supply__ref', lookup_expr='icontains', label='REF')
     ordering = ChoiceFilter(label='Сортування', choices=CHOICES, method='filter_by_order')
+    search = CharFilter(label='Пошук', method='filter_by_search')
 
     class Meta:
         model = Supply
@@ -25,9 +27,19 @@ class ChildSupplyFilter(django_filters.FilterSet):
         self.filters['ordering'].extra.update(
             {'empty_label': 'Всі'})
         self.filters['category'].label = 'Категорія'
+        self.filters['category'].extra.update({'empty_label': 'Всі'})
         self.filters['ref'].label = 'REF'
         self.filters['supplyLot'].label = 'LOT'
         self.filters['name'].label = 'Назва'
+
+    def filter_by_search(self, queryset, name, value):
+        """Кожне слово має знайтися в назві, REF, SMN або LOT."""
+        for word in value.split():
+            queryset = queryset.filter(
+                Q(general_supply__name__icontains=word) | Q(general_supply__ref__icontains=word)
+                | Q(general_supply__SMN_code__icontains=word) | Q(supplyLot__icontains=word)
+            )
+        return queryset
 
     def filter_by_category(self, queryset, name, value):
           return queryset.filter(general_supply__category__name__exact=value)
@@ -51,12 +63,20 @@ class BookedSuppliesFilter(django_filters.FilterSet):
         field_name='generalSupply__category',
         to_field_name='id',
         queryset=Category.objects.all(),
-        label='Category'
+        label='Category',
+        empty_label='Всі',
     )
+    search = CharFilter(method='filter_by_search', label='Пошук')
 
     class Meta:
         model = SupplyInBookedOrder
         fields = ['category', 'ref', 'smn', 'name']
+
+    def filter_by_search(self, queryset, name, value):
+        return queryset.filter(
+            Q(generalSupply__name__icontains=value) | Q(generalSupply__ref__icontains=value)
+            | Q(generalSupply__SMN_code__icontains=value) | Q(lot__icontains=value)
+            | Q(supply__supplyLot__icontains=value))
 
     def filter_by_category(self, queryset, name, value):
           return queryset.filter(general_supply__category__name__exact=value)
@@ -133,12 +153,7 @@ class OrderFilter(django_filters.FilterSet):
             return queryset.filter(place__isPrivatePlace=False)
 
     def filter_by_state_of_np(self, queryset, name, value):
-        np_for_order = StatusNPParselFromDoucmentID.objects.filter(for_order_id=OuterRef('pk'))
-        if value == '1':
-            return queryset.filter(Exists(np_for_order.filter(status_code='9')))
-        elif value == '0':
-            excluded_status_codes = [1, 2, 3, 4, 41, 5, 6, 7, 8, 10, 11, 12, 101, 102, 103, 104, 105, 106, 111, 112]
-            return queryset.filter(Exists(np_for_order.filter(status_code__in=excluded_status_codes)))
+        return filter_orders_by_np_state(queryset, value)
 
     def filter_by_date_to_send(self, queryset, name, value):
         if not value:
@@ -194,7 +209,11 @@ class PreorderFilter(django_filters.FilterSet):
     )
 
     def my_custom_filter_search_text(self, queryset, name, value):
-        return queryset.filter(Q(comment__icontains=value) | Q(place__name__icontains=value) | Q(place__city_ref__name__icontains=value) | Q(place__city__icontains=value))
+        query = Q(comment__icontains=value) | Q(place__name__icontains=value) | Q(place__city_ref__name__icontains=value) | Q(place__city__icontains=value)
+        number = value.strip().lstrip('№').strip()
+        if number.isdecimal() and len(number) < 10:
+            query |= Q(pk=int(number))
+        return queryset.filter(query)
 
     STATE_CHOICES = (
         ('Awaiting', 'Очікується'),
@@ -244,7 +263,7 @@ class SupplyFilter(django_filters.FilterSet):
     ref = CharFilter(field_name='ref', lookup_expr='icontains', label='REF', widget=TextInput(attrs={'style': 'min-width: 70px;'}))
     SMN_code = CharFilter(field_name='SMN_code', lookup_expr='icontains', label='SMN', widget=TextInput(attrs={'style': 'min-width: 70px;'}))
     ordering = ChoiceFilter(label='Сортування', choices=EXIST_CHOICES.choices, method='filter_by_order')
-
+    search = CharFilter(label='Пошук', method='filter_by_search')
 
     class Meta:
         model = GeneralSupply
@@ -258,6 +277,16 @@ class SupplyFilter(django_filters.FilterSet):
             {'empty_label': 'Всі'})
         self.filters['category'].label = "Категорія"
 
+    def filter_by_search(self, queryset, name, value):
+        """Кожне слово має знайтися в назві, REF, SMN або LOT."""
+        for word in value.split():
+            has_lot = Exists(Supply.objects.filter(
+                general_supply_id=OuterRef('pk'), supplyLot__icontains=word))
+            queryset = queryset.filter(
+                Q(name__icontains=word) | Q(ref__icontains=word)
+                | Q(SMN_code__icontains=word) | has_lot
+            )
+        return queryset
 
     def filter_by_order(self, queryset, name, value):
         lots_qs = Supply.objects.order_by('expiredDate', 'id')
@@ -313,6 +342,16 @@ class SupplyFilter(django_filters.FilterSet):
 
 
 
+class ClientSupplyFilter(SupplyFilter):
+    """Каталог для клієнта: без LOT і залишків складу, яких клієнтові не показуємо."""
+
+    def filter_by_search(self, queryset, name, value):
+        return _filter_by_words(queryset, value, 'name', 'ref', 'SMN_code')
+
+    def filter_by_order(self, queryset, name, value):
+        return queryset
+
+
 from .query_utils import places_for_filter_queryset, place_choice_label
 
 
@@ -323,42 +362,61 @@ def _configure_place_choice_filter(filter_obj):
     filter_obj.field.label_from_instance = place_choice_label
 
 
+def _filter_by_words(queryset, value, *fields):
+    """Кожне слово має знайтися хоча б в одному з полів."""
+    for word in value.split():
+        match = Q()
+        for field in fields:
+            match |= Q(**{f'{field}__icontains': word})
+        queryset = queryset.filter(match)
+    return queryset
+
+
 class ServiceNotesFilter(django_filters.FilterSet):
-    from_user = ModelChoiceFilter(queryset=CustomUser.objects.filter(groups__name='engineer'))
+    q = CharFilter(method='search')
+    from_user = ModelChoiceFilter(
+        queryset=CustomUser.objects.filter(servicenote__isnull=False).distinct().order_by('last_name'))
+
     class Meta:
         model = ServiceNote
         fields = ['for_place', 'from_user']
 
     def __init__(self, *args, **kwargs):
-        super(ServiceNotesFilter, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
+        for name in ('from_user', 'for_place'):
+            self.filters[name].extra['empty_label'] = 'Всі'
         _configure_place_choice_filter(self.filters['for_place'])
-        self.filters['from_user'].extra.update(
-            {'empty_label': 'Всі'})
-        self.filters['for_place'].extra.update(
-            {'empty_label': 'Всі'})
-        self.filters['from_user'].label = "Інженер"
-        self.filters['for_place'].label = "Клієнт"
+        self.filters['from_user'].field.label_from_instance = (
+            lambda user: f'{user.last_name} {user.first_name}'.strip() or user.username)
+        # лише клієнти, про яких є записи
+        self.filters['for_place'].field.queryset = self.filters['for_place'].field.queryset.filter(
+            pk__in=self.queryset.order_by().values('for_place'))
 
+    def search(self, queryset, name, value):
+        return _filter_by_words(queryset, value, 'description', 'for_place__name', 'for_place__city_ref__name')
 
 
 class DeviceFilter(django_filters.FilterSet):
-    serial_number = CharFilter(field_name='serial_number', lookup_expr='icontains', label='Серійний номер')
+    q = CharFilter(method='search')
+    serial_number = CharFilter(field_name='serial_number', lookup_expr='icontains')
+
     class Meta:
         model = Device
         exclude = ['image']
 
     def __init__(self, *args, **kwargs):
-        super(DeviceFilter, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
+        for name in ('in_place', 'general_device', 'in_city'):
+            self.filters[name].extra['empty_label'] = 'Всі'
         _configure_place_choice_filter(self.filters['in_place'])
-        self.filters['in_place'].extra.update(
-            {'empty_label': 'Всі'})
-        self.filters['general_device'].extra.update(
-            {'empty_label': 'Всі'})
-        self.filters['in_city'].extra.update(
-            {'empty_label': 'Всі'})
-        self.filters['in_place'].label = "Клієнт"
-        self.filters['general_device'].label = "Прилад"
-        self.filters['in_city'].label = "Місто"
+        for name in ('in_place', 'general_device', 'in_city'):
+            # лише те, що є серед приладів
+            field = self.filters[name].field
+            field.queryset = field.queryset.filter(pk__in=self.queryset.order_by().values(name)).order_by('name')
+
+    def search(self, queryset, name, value):
+        return _filter_by_words(
+            queryset, value, 'general_device__name', 'serial_number', 'in_place__name', 'in_place__city_ref__name')
 
 
 import django_filters
@@ -386,10 +444,12 @@ class PlaceFilter(django_filters.FilterSet):
     isPrivatePlace = django_filters.ChoiceFilter(choices=PRIVATE_CHOICES, label='Тип організації')
     name = django_filters.CharFilter(field_name='name', lookup_expr='icontains', label='Назва')
     city = django_filters.CharFilter(field_name='city', lookup_expr='icontains', label='Місто')
+    search = django_filters.CharFilter(label='Пошук', method='filter_by_search')
     is_has_options_button = django_filters.MultipleChoiceFilter(choices=OPTIONS_BUTTON,
                                                             widget=forms.CheckboxSelectMultiple(),
                                                             method='filter_by_is_has_options_button')
     preorder_filter = django_filters.ChoiceFilter(choices=PREORDER_FILTER_CHOICES,
+                                                empty_label=None,
                                                 label='Фільтр передзамовлень',
                                                 method='filter_by_preorder_type')
 
@@ -402,6 +462,19 @@ class PlaceFilter(django_filters.FilterSet):
         self.filters['city_ref'].label = "Місто"
         self.filters['is_has_options_button'].label = "Наявність записів"
         self.filters['preorder_filter'].label = "Фільтр передзамовлень"
+        self.filters['city_ref'].extra['empty_label'] = 'Всі'
+
+    def filter_by_search(self, queryset, name, value):
+        # Кожне слово має знайтися в назві, місті, адресі, коді або серед контактів.
+        for word in value.split():
+            contacts = Workers.objects.filter(for_place_id=OuterRef('pk')).filter(
+                Q(name__icontains=word) | Q(secondName__icontains=word) | Q(telNumber__contains=word.lstrip('+'))
+            )
+            queryset = queryset.filter(
+                Q(name__icontains=word) | Q(city_ref__name__icontains=word) | Q(address__icontains=word)
+                | Q(organization_code__startswith=word) | Exists(contacts)
+            )
+        return queryset
 
     def filter_by_is_has_options_button(self, queryset, name, value):
         # Exists замість JOIN + distinct — інакше на проді з великим обсягом даних запит >30 с (Heroku H12).

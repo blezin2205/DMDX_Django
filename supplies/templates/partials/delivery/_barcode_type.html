@@ -1,0 +1,5 @@
+{# Перемикач типу штрих-коду. name — назва поля. #}
+<div class="go-seg" role="radiogroup" aria-label="Тип штрих-коду">
+    <input type="radio" name="{{ name }}" id="{{ name }}_dm" value="Data Matrix" checked><label for="{{ name }}_dm"><i class="bi bi-qr-code-scan" aria-hidden="true"></i> Lifotronic (Data Matrix)</label>
+    <input type="radio" name="{{ name }}" id="{{ name }}_siemens" value="Siemens"><label for="{{ name }}_siemens"><i class="bi bi-upc" aria-hidden="true"></i> Siemens</label>
+</div>

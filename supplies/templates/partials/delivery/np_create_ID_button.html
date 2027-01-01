@@ -1,99 +1,12 @@
 {% load static %}
 
-<div class="d-flex gap-2 align-items-center" {% if order.get_parsel_delivery_status == 1 %} style="background-color: #e4e5e7; padding: 8px; border-radius: 10px;" {% endif %}>
- 
-        {% if order.get_parsel_delivery_status == 1 %}
-            <div class="form-check d-flex align-items-center justify-content-center">
-                <input class="form-check-input custom-checkbox np-selection-checkbox" 
-                       type="checkbox" 
-                       value="{{ order.id }}" 
-                       id="register_print_buttons_{{ order.id }}" 
-                       name="register_print_buttons" 
-                       hx-target="#register_print_buttons"
-                       hx-post="{% url 'get_register_for_orders' %}" 
-                       hx-trigger="click"
-                       hx-include="closest form"
-                       style="width: 28px; height: 28px; cursor: pointer;">
-            </div>
-        {% endif %}
-
-        {% if order.place.address_NP and order.place.worker_NP and order.get_parsel_delivery_status == 1 or order.get_parsel_delivery_status == 2 or order.place.address_NP and order.place.worker_NP and not order.has_status_np %}
-            <div class="d-flex align-items-center justify-content-center" style="width: 50px; height: 49px; margin: 0;">
-                <button type="button" 
-                        class="btn p-0 border-0 np-modal-button"
-                        data-order-id="{{ order.id }}"
-                        data-url="{% url 'create_np_document_for_order' order.id %}">
-                    <img src="{% static 'images/np_icon.png' %}" width="50" height="49" style="border-radius: 10px">
-                </button>
-            </div>
-        {% endif %}
-</div>
-
-<style>
-
-
-.np-modal-button:hover {
-    opacity: 0.9;
-    transition: opacity 0.2s ease-in-out;
-}
-</style>
-
-<script>
-
-$(function() {
-    $('.np-modal-button').on('click', function(e) {
-        e.preventDefault();
-        const orderId = $(this).data('order-id');
-        const url = $(this).data('url');
-        const modal = $('#npModal');
-        const content = $('#npModalContent');
-        
-        // Show loading spinner
-        content.html('<div class="text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div></div>');
-        
-        // Get order information from the card
-        const card = $(this).closest('#order_preview_cell' + orderId).find('.card');
-        const orderNumber = card.find('h6 .bi-box-seam').next('span').text();
-        const placeName = card.find('h6.text-muted').text();
-        const orderComment = card.find('.card-footer .text-break').text();
-        
-        // Update modal header with order information
-        $('#npModalLabel').html(`
-            <div class="d-flex align-items-center gap-1 justify-content-center fw-semibold">
-                <i class="bi bi-box-seam"></i>
-                <span>${orderNumber}</span>
-            </div>
-            <div class="text-muted small" style="font-size: 0.8rem;">${placeName}</div>
-            ${orderComment ? `<div class="text-muted small text-break" style="font-size: 0.8rem;">${orderComment}</div>` : ''}
-        `);
-        
-        // Show modal
-        modal.modal('show');
-        showLoadingSpinner(content, 'Завантаження форми...');
-        
-        // Fetch NP document data
-        fetch(url, {
-            headers: {
-                'X-CSRFToken': csrftoken,
-            }
-        })
-        .then(response => {
-            hideLoadingSpinner(content);
-            if (!response.ok) {
-                if (response.status === 403) {
-                    throw new Error('У вас немає прав для створення накладної');
-                }
-                throw new Error('Помилка завантаження форми накладної');
-            }
-            return response.text();
-        })
-        .then(data => {
-            content.html(data);
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            content.html(`<div class="alert alert-danger">${error.message}</div>`);
-        });
-    });
-});
-</script>
+{% comment %}Накладних у замовлення може бути кілька, тому кнопка лишається й після першої.{% endcomment %}{% if order.place.address_NP and order.place.worker_NP and not order.isComplete %}
+<button type="button"
+        class="oc-iconbtn oc-iconbtn--np np-modal-button"
+        title="Накладна Нової Пошти для замовлення №{{ order.id }}"
+        aria-label="Накладна Нової Пошти для замовлення №{{ order.id }}"
+        data-order-id="{{ order.id }}"
+        data-url="{% url 'create_np_document_for_order' order.id %}">
+    <img src="{% static 'images/np_icon.png' %}" alt="">
+</button>
+{% endif %}

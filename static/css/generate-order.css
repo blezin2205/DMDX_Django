@@ -1,0 +1,116 @@
+/* Створення замовлення з передзамовлення. Каркас — crm-page.css, шапка — record-head.css, кольори — .oc. */
+
+.go-error { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--oc-red); border-radius: 10px; background: var(--oc-red-soft); color: var(--oc-red); font-size: .86rem; font-weight: 600; }
+
+.go-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.go-toolbar .crm-tabs { border-bottom: 0; }
+.go-toolbar-end { display: flex; gap: 6px; padding: 4px 6px; }
+
+/* ---------- таблиця: ті самі рядки 36.7 px, що на складі й у деталях ---------- */
+.go-table-wrap { overflow-x: auto; }
+.go-table { width: 100%; min-width: 1230px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .82rem; text-align: center; }
+.go-table > thead th { padding: 6px; background: #fff; border-bottom: 1px solid var(--oc-line); color: var(--oc-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.go-table > tbody > tr { height: 36.7px; }
+.go-table > tbody > tr > * { padding: 4px 6px; border-bottom: 1px solid var(--oc-line-soft); vertical-align: middle; }
+.go-table .go-name { width: auto; padding-left: 10px; text-align: left; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.go-cat { width: 104px; }
+.go-ref { width: 86px; overflow-wrap: anywhere; }
+.go-num { width: 54px; font-variant-numeric: tabular-nums; }
+.go-table td.go-debt { padding-block: 2px; line-height: 1.15; }
+.go-booked { width: 66px; }
+.go-stock { width: 424px; }
+.go-made { width: 284px; }
+.go-muted { font-weight: 400; color: var(--oc-muted); }
+.go-empty { padding: 28px !important; color: var(--oc-muted); }
+
+/* стан рядка — смуга зліва, як у списках */
+.go-row > .go-name { box-shadow: inset 3px 0 0 var(--go-state, transparent); }
+.go-row--debt { --go-state: var(--oc-red); }
+.go-row--partial { --go-state: #d98a1f; }
+.go-row--done { --go-state: var(--oc-green); }
+.go-row--debt .go-debt b { color: var(--oc-red); }
+.go-row--partial .go-debt b { color: var(--oc-amber); }
+.go-row--done > * { background: var(--oc-surface-2); }
+.go-row--done .go-debt b { font-weight: 400; }
+.go-row.is-picked > * { background: #f3f7fd; }
+
+.go-picked { display: block; margin: 0 -8px; font-size: .68rem; font-weight: 600; line-height: 1; color: var(--oc-green); white-space: nowrap; }
+.go-picked.is-over { color: var(--oc-amber); }
+
+.go-booked-pick { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 7px; background: var(--oc-amber-soft); color: var(--oc-amber); font-weight: 700; cursor: pointer; }
+.go-page .form-check-input { width: 17px; height: 17px; margin: 0; flex: none; border-color: #9aa9bb; cursor: pointer; }
+.go-page .form-check-input:checked { border-color: var(--oc-accent); background-color: var(--oc-accent); }
+
+/* ---------- партії на складі ---------- */
+.go-lots { border-radius: 7px; background: #f4f6fa; }
+.go-row.is-picked .go-lots { background: #e6eefa; }
+.go-lot { display: grid; grid-template-columns: minmax(0, 1fr) 70px 76px 66px 80px; align-items: center; gap: 4px; min-height: 27.7px; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.go-lot--head { min-height: 0; }
+.go-lot-name { overflow-wrap: anywhere; line-height: 1.2; }
+.go-lot.is-empty { color: var(--oc-muted); }
+.go-lot.is-empty b { font-weight: 400; }
+.go-lot .oc-chip { padding: 1px 6px; font-size: .72rem; }
+.go-exp--today { color: var(--oc-amber); font-weight: 600; }
+.go-exp--expired { color: var(--oc-red); font-weight: 600; }
+.go-pick { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.go-count { width: 54px; height: 24px; padding: 0 4px; border: 1px solid var(--oc-line); border-radius: 6px; background: #fff; color: var(--oc-ink); text-align: center; font-variant-numeric: tabular-nums; }
+.go-pick:has(.go-check:checked) .go-count { border-color: var(--oc-accent); font-weight: 700; }
+
+/* ---------- уже в замовленнях ---------- */
+.go-made-line { display: grid; grid-template-columns: 68px 26px minmax(0, 1fr) 76px; gap: 4px; align-items: center; min-height: 22px; font-variant-numeric: tabular-nums; }
+.go-made-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-made a { color: var(--oc-info); text-decoration: none; }
+.go-made a:hover { text-decoration: underline; }
+.go-made a.is-open { padding: 0 4px; border-radius: 6px; background: var(--oc-amber-soft); color: var(--oc-amber); font-weight: 600; }
+
+/* ---------- панель створення ---------- */
+.go-bar { position: sticky; bottom: 10px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 12px; padding: 8px 10px 8px 14px; border: 1px solid #a9c0de; border-radius: 12px; background: #fff; box-shadow: 0 6px 22px rgba(16, 32, 54, .16); font-size: .84rem; }
+.go-total { margin: 0; min-width: 128px; line-height: 1.25; }
+.go-total span { display: block; font-size: .74rem; font-weight: 600; color: var(--oc-amber); }
+.go-field { display: inline-flex; align-items: center; gap: 6px; }
+.go-field label { color: var(--oc-muted); }
+.go-date input, .go-target select, .go-comment { height: 34px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); padding: 0 9px; }
+.go-target select { width: 168px; }
+.go-comment { flex: 1 1 110px; min-width: 0; }
+.go-day { height: 34px; padding: 0 10px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); font-size: .82rem; font-weight: 600; }
+.go-day[aria-pressed="true"] { border-color: var(--oc-accent); background: var(--oc-accent-soft); color: var(--oc-accent); }
+.go-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--oc-grey-soft); }
+.go-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.go-seg label { padding: 5px 10px; border-radius: 6px; font-weight: 600; font-size: .82rem; white-space: nowrap; cursor: pointer; }
+.go-seg input:checked + label { background: #fff; color: var(--oc-accent); box-shadow: 0 1px 2px rgba(16, 32, 54, .16); }
+.go-seg input:focus-visible + label { outline: 2px solid var(--oc-accent); }
+.go-actions { display: flex; gap: 8px; margin-left: auto; }
+.go-actions .go-primary { border-color: var(--oc-accent); background: var(--oc-accent); color: #fff; }
+.go-actions .go-primary > i { color: inherit; }
+.go-actions .go-primary:hover:not(:disabled) { filter: brightness(1.15); background: var(--oc-accent); }
+.go-bar input:focus-visible, .go-bar select:focus-visible, .go-count:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 0; }
+
+@media (min-width: 1300px) {
+    .go-table-wrap { overflow: visible; }
+    .go-table > thead th { position: sticky; top: var(--tb-h); z-index: 5; }
+}
+@media (max-width: 1299.98px) {
+    .go-table { min-width: 1040px; }
+    .go-cat, .go-made-lot { display: none; }
+    .go-made { width: 196px; }
+    .go-made-line { grid-template-columns: 68px 26px 76px; }
+}
+/* таблиця гортається вбік — назва лишається на місці */
+@media (max-width: 1095.98px) {
+    .go-table .go-name { position: sticky; left: 0; z-index: 2; width: 128px; }
+    .go-row > .go-name { background: #fff; }
+}
+@media (max-width: 767.98px) {
+    .go-bar { position: static; }
+    .go-target, .go-date, .go-comment, .go-actions { flex: 1 1 100%; }
+    .go-target { flex-wrap: wrap; }
+    .go-date input, .go-target select { flex: 1; min-width: 0; max-width: none; }
+    .go-comment, .go-date input, .go-target select, .go-count { font-size: 16px; }
+    .go-actions .crm-btn { flex: 1; justify-content: center; }
+    .go-toolbar-end { width: 100%; border-top: 1px solid var(--oc-line-soft); }
+}
+@media (max-width: 767.98px) {
+    .go-date { flex-wrap: wrap; }
+    .go-date label { flex: 1 0 100%; }
+    .go-date input { flex: 1 1 120px; }
+}

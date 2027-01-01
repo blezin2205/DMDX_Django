@@ -1,293 +1,34 @@
 {% extends 'supplies/base/base.html' %}
 {% load static %}
-
 {% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<div class="category-page-outer d-flex justify-content-center px-3">
-    <div class="category-page-container w-100 pb-5 mb-5">
-        <h4 class="title-text mb-4 text-center">
-            <i class="bi bi-person-plus title-icon me-2"></i>{{ title }}
-        </h4>
-
-        {% if messages %}
-        <ul class="messages list-unstyled mb-3">
-            {% for message in messages %}
-            <li class="alert alert-{{ message.tags|default:'info' }} py-2 mb-2">{{ message }}</li>
-            {% endfor %}
-        </ul>
-        {% endif %}
-
-        {% if form.non_field_errors %}
-        <div class="alert alert-danger py-2 mb-3">
-            {% for error in form.non_field_errors %}
-            <div>{{ error }}</div>
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        {% if form.errors %}
-        <div class="alert alert-danger py-2 mb-3">
-            {% for field, errors in form.errors.items %}
-                {% for error in errors %}
-                <div>{{ error }}</div>
-                {% endfor %}
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        <div class="category-section">
-            <p class="category-section-title">Дані користувача</p>
-            <form method="POST" action="">
-                {% csrf_token %}
-
-                <label class="category-field-label" for="id_username">Логін</label>
-                <div class="input-group category-form-input mb-3">
-                    <span class="input-group-text"><i class="bi bi-person"></i></span>
-                    <input type="text"
-                           name="username"
-                           id="id_username"
-                           class="form-control"
-                           placeholder="Логін"
-                           value="{{ form.username.value|default:'' }}"
-                           required
-                           maxlength="150"
-                           autofocus>
-                </div>
-
-                <label class="category-field-label" for="id_first_name">Ім'я</label>
-                <div class="input-group category-form-input mb-3">
-                    <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
-                    <input type="text"
-                           name="first_name"
-                           id="id_first_name"
-                           class="form-control"
-                           placeholder="Ім'я"
-                           value="{{ form.first_name.value|default:'' }}"
-                           maxlength="150">
-                </div>
-
-                <label class="category-field-label" for="id_last_name">Прізвище</label>
-                <div class="input-group category-form-input mb-3">
-                    <span class="input-group-text"><i class="bi bi-person-badge"></i></span>
-                    <input type="text"
-                           name="last_name"
-                           id="id_last_name"
-                           class="form-control"
-                           placeholder="Прізвище"
-                           value="{{ form.last_name.value|default:'' }}"
-                           maxlength="150">
-                </div>
-
-                <label class="category-field-label" for="id_password1">Пароль</label>
-                <div class="input-group category-form-input mb-3">
-                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                    <input type="password"
-                           name="password1"
-                           id="id_password1"
-                           class="form-control"
-                           placeholder="Пароль"
-                           required>
-                </div>
-
-                <label class="category-field-label" for="id_password2">Підтвердження пароля</label>
-                <div class="input-group category-form-input mb-3">
-                    <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
-                    <input type="password"
-                           name="password2"
-                           id="id_password2"
-                           class="form-control"
-                           placeholder="Підтвердіть пароль"
-                           required>
-                </div>
-
-                <label class="category-field-label" for="id_places">Організації</label>
-                <div class="input-group category-form-input mb-2">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text"
-                           id="places-chip-filter"
-                           class="form-control"
-                           placeholder="Пошук організації..."
-                           autocomplete="off"
-                           data-chip-filter
-                           data-chip-group-id="places-chip-list">
-                </div>
-                <div class="category-chip-list mb-2" id="places-chip-list" data-chip-group>
-                    {% for checkbox in form.places %}
-                    <label class="category-chip" for="{{ checkbox.id_for_label }}">
-                        {{ checkbox.tag }}
-                        <span>{{ checkbox.choice_label }}</span>
-                    </label>
-                    {% empty %}
-                    <div class="text-muted small">Організації відсутні.</div>
-                    {% endfor %}
-                </div>
-                <p class="text-muted small mb-3">{{ form.places.help_text }}</p>
-
-                <label class="category-field-label" for="id_allowed_categories">Дозволені категорії</label>
-                <div class="category-chip-list mb-2" data-chip-group>
-                    {% for checkbox in form.allowed_categories %}
-                    <label class="category-chip" for="{{ checkbox.id_for_label }}">
-                        {{ checkbox.tag }}
-                        <span>{{ checkbox.choice_label }}</span>
-                    </label>
-                    {% empty %}
-                    <div class="text-muted small">Категорії відсутні.</div>
-                    {% endfor %}
-                </div>
-                <p class="text-muted small mb-4">{{ form.allowed_categories.help_text|safe }}</p>
-
-                <button class="btn btn-primary px-4" type="submit">
-                    <i class="bi bi-person-check me-1"></i>Створити аккаунт
-                </button>
-            </form>
-        </div>
-    </div>
+<div class="crm oc">
+<header class="crm-head"><div class="rh-title"><a class="rh-back" href="/clientsInfo" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a><h1>{{ title }}</h1></div></header>
+{% include 'partials/common/_page_messages.html' %}
+<form method="post" class="crm-card ex-form" data-once autocomplete="off">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="go-error ex-field--wide"><i class="bi bi-exclamation-triangle"></i>{{ error }}</p>{% endfor %}
+    {% include 'partials/common/_field.html' with field=form.username wide="1" hint="Латинські літери, цифри та @ . + - _" %}
+    {% include 'partials/common/_field.html' with field=form.first_name %}
+    {% include 'partials/common/_field.html' with field=form.last_name %}
+    {% include 'partials/common/_field.html' with field=form.password1 hint="Щонайменше 8 символів, не лише цифри" %}
+    {% include 'partials/common/_field.html' with field=form.password2 %}
+    <div class="ex-field ex-field--wide ex-pass"><button type="button" class="crm-btn" data-make-password><i class="bi bi-key"></i>Придумати пароль</button><label class="ex-check"><input type="checkbox" data-show-password><span>Показати пароль</span></label></div>
+    {% include 'partials/common/_field.html' with field=form.places label="Організації" placeholder="Назва або місто" hint="Клієнт бачить замовлення, прилади й записи лише вибраних організацій" %}
+    {% include 'partials/common/_field.html' with field=form.allowed_categories hint="Вибрані категорії додаються до всіх вибраних організацій" no_search="1" %}
+    <div class="ex-actions"><a class="crm-btn" href="/clientsInfo">Скасувати</a><button class="crm-btn go-primary" type="submit"><i class="bi bi-person-check"></i>Створити акаунт</button></div>
+</form>
 </div>
-
-<style>
-.category-page-outer {
-    width: 100%;
-}
-
-.category-page-container {
-    max-width: 720px;
-}
-
-.category-section {
-    border: 1px solid #e3e9f1;
-    border-radius: 12px;
-    padding: 0.9rem 1rem;
-    background: #f8fafc;
-}
-
-.category-section-title {
-    font-size: 0.76rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #6c757d;
-    font-weight: 600;
-    margin-bottom: 0.75rem;
-}
-
-.category-field-label {
-    display: block;
-    font-size: 0.8rem;
-    color: #7c8698;
-    font-weight: 600;
-    margin-bottom: 0.35rem;
-}
-
-.category-form-input .form-control,
-.category-form-input .input-group-text {
-    min-height: 40px;
-    border-color: #dee2e6;
-}
-
-.category-form-input .form-control {
-    border-radius: 0 10px 10px 0;
-}
-
-.category-form-input .input-group-text {
-    border-radius: 10px 0 0 10px;
-    background: #fff;
-    color: #6c757d;
-}
-
-.category-form-input .form-control:focus {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.16rem rgba(13, 110, 253, 0.14);
-}
-
-.category-multiselect {
-    min-height: 120px;
-    border-radius: 10px;
-    border-color: #dee2e6;
-}
-
-.category-multiselect:focus {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.16rem rgba(13, 110, 253, 0.14);
-}
-
-.category-chip-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.category-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.48rem 0.65rem;
-    border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.5);
-    background: #fff;
-    cursor: pointer;
-    color: #334155;
-    font-size: 0.9rem;
-    user-select: none;
-    transition: all 0.15s ease;
-}
-
-.category-chip:hover {
-    background: #f8fafc;
-    border-color: rgba(100, 116, 139, 0.65);
-}
-
-.category-chip input[type="checkbox"] {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-}
-
-.category-chip.is-selected {
-    background: #e8f0ff;
-    border-color: rgba(59, 130, 246, 0.55);
-    color: #1e40af;
-    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25);
-}
-</style>
-<script>
-(function () {
-    function normalizeText(value) {
-        return (value || '').toLowerCase().trim();
-    }
-
-    function initChipGroup(group) {
-        var chips = group.querySelectorAll('.category-chip');
-        chips.forEach(function (chip) {
-            var input = chip.querySelector('input[type="checkbox"]');
-            if (!input) return;
-            chip.classList.toggle('is-selected', input.checked);
-            input.addEventListener('change', function () {
-                chip.classList.toggle('is-selected', input.checked);
-            });
-        });
-    }
-
-    function initChipFilter(input) {
-        var groupId = input.getAttribute('data-chip-group-id');
-        var group = groupId ? document.getElementById(groupId) : null;
-        if (!group) {
-            return;
-        }
-        var chips = Array.prototype.slice.call(group.querySelectorAll('.category-chip'));
-        input.addEventListener('input', function () {
-            var query = normalizeText(input.value);
-            chips.forEach(function (chip) {
-                var textNode = chip.querySelector('span');
-                var chipText = normalizeText(textNode ? textNode.textContent : chip.textContent);
-                chip.classList.toggle('d-none', Boolean(query) && !chipText.includes(query));
-            });
-        });
-    }
-
-    document.querySelectorAll('[data-chip-group]').forEach(initChipGroup);
-    document.querySelectorAll('[data-chip-filter]').forEach(initChipFilter);
-})();
-</script>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script>{% endblock %}

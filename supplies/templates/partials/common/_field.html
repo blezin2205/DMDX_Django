@@ -1,0 +1,12 @@
+{% comment %}Поле форми: підпис, саме поле, підказка й помилка поруч. Очікує field; необовʼязково hint, label, wide.{% endcomment %}
+{% with kind=field.field.widget.input_type %}
+{% if field.field.choices and kind != 'select' %}{% include 'partials/common/_picker.html' %}{% elif kind == 'checkbox' %}
+<div class="ex-field ex-field--wide"><label class="ex-check">{{ field }}<span>{{ label|default:field.label }}</span></label>{% if hint %}<small>{{ hint }}</small>{% endif %}</div>
+{% else %}
+<div class="ex-field{% if wide or not kind %} ex-field--wide{% endif %}{% if field.errors %} is-bad{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ label|default:field.label }}{% if field.field.required %}<i title="Обовʼязкове поле">*</i>{% endif %}</label>
+    {{ field }}
+    {% for error in field.errors %}<p class="ex-err">{{ error }}</p>{% endfor %}
+    {% if hint %}<small>{{ hint }}</small>{% endif %}
+</div>
+{% endif %}{% endwith %}

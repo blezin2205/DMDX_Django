@@ -1,0 +1,38 @@
+/* Вибір адреси Нової Пошти: налаштування відправника й картка клієнта. Кольори — .oc, перемикач — .go-seg. */
+.np-pick { display: grid; gap: 12px; }
+.np-pick > .go-seg { justify-self: start; max-width: 100%; }
+.np-pick > .go-seg label { margin: 0; }
+#np-address { display: grid; gap: 10px; }
+.np-pick p { margin: 0; }
+.np-search, .np-house label { display: block; margin: 0; }
+.np-search > span, .np-house span { display: block; margin-bottom: 4px; color: var(--oc-muted); font-size: .84rem; font-weight: 600; }
+.np-pick :is(.np-search, .np-house) input { width: 100%; height: 38px; padding: 6px 11px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); font-size: .9rem; }
+.np-pick :is(.np-search, .np-house) input:focus { outline: 0; border-color: var(--oc-accent); box-shadow: 0 0 0 3px var(--oc-accent-soft); }
+.np-options { max-height: 290px; padding: 5px; overflow-y: auto; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; }
+.np-options button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--oc-ink); font-size: .86rem; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
+.np-options button:hover { background: var(--oc-accent-soft); color: var(--oc-accent); }
+.np-options b { font-weight: 600; }
+.np-options small { margin-left: 8px; color: var(--oc-muted); font-size: .8rem; }
+#np-results { transition: opacity .15s ease; }
+#np-results:empty { display: none; }
+#np-results.htmx-request { opacity: .5; }
+#np-results.htmx-request:empty { display: block; opacity: 1; color: var(--oc-muted); font-size: .84rem; }
+#np-results.htmx-request:empty::before { content: 'Шукаємо в Новій Пошті…'; }
+.np-hint { margin-top: 6px !important; color: var(--oc-muted); font-size: .82rem; }
+.np-hint--bad { color: var(--oc-red); font-weight: 600; }
+.np-chosen { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--oc-accent-soft); font-size: .9rem; }
+.np-chosen > i { color: var(--oc-accent); }
+.np-chosen p { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.np-chosen small { margin-left: 8px; color: var(--oc-muted); }
+.np-chosen button { padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--oc-accent); font-size: .82rem; font-weight: 600; }
+.np-chosen button:hover { background: #fff; }
+.np-house { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.np-note { grid-column: 1 / -1; }
+.np-add { display: inline-flex; align-items: center; gap: 6px; justify-self: end; height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--oc-accent); color: #fff; font-size: .86rem; font-weight: 600; }
+.np-add:hover { filter: brightness(1.15); }
+.np-pick button:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 1px; }
+@media (max-width: 767.98px) {
+    .np-pick :is(.np-search, .np-house) input { height: 42px; font-size: 16px; }
+    .np-options button { padding-block: 10px; }
+    .np-add { justify-self: stretch; justify-content: center; height: 42px; }
+}

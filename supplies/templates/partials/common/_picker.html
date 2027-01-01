@@ -1,0 +1,11 @@
+{% comment %}Вибір зі списку з пошуком: одна відповідь (radio) або кілька (checkbox). Пошук і лічильник — extra-pages.js.{% endcomment %}
+<fieldset class="ex-field ex-field--wide ex-pick{% if field.errors %} is-bad{% endif %}" data-picker>
+    <legend>{{ label|default:field.label }}{% if field.field.required %}<i title="Обовʼязкове поле">*</i>{% endif %}<output data-picked></output></legend>
+    {% if not no_search %}<div class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><input type="search" placeholder="{{ placeholder|default:'Пошук' }}" aria-label="Пошук: {{ label|default:field.label }}" autocomplete="off" data-pick-search></div>{% endif %}
+    <div class="ex-options">
+        {% for option in field %}<label class="ex-option">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% empty %}<p>Список порожній</p>{% endfor %}
+        <p data-pick-empty hidden>Нічого не знайдено</p>
+    </div>
+    {% for error in field.errors %}<p class="ex-err">{{ error }}</p>{% endfor %}
+    {% if hint %}<small>{{ hint }}</small>{% endif %}
+</fieldset>

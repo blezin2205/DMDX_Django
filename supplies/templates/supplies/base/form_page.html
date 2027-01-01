@@ -1,0 +1,27 @@
+{% extends 'supplies/base/base.html' %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+<div class="crm oc">
+<header class="crm-head"><div class="rh-main"><div class="rh-title"><a class="rh-back" href="{{ back_url }}" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a><h1>{{ title }}</h1></div>{% if place %}<div class="rh-sub"><p class="rh-org">{{ place.name }}{% if place.city_ref %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p></div>{% endif %}</div></header>
+{% include 'partials/common/_page_messages.html' %}
+<form method="post" enctype="multipart/form-data" class="crm-card ex-form" data-once>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="go-error ex-field--wide"><i class="bi bi-exclamation-triangle"></i>{{ error }}</p>{% endfor %}
+    {% for field in form %}{% include 'partials/common/_field.html' %}{% endfor %}
+    <div class="ex-actions"><a class="crm-btn" href="{{ back_url }}">Скасувати</a><button class="crm-btn go-primary" type="submit"><i class="bi bi-check-lg"></i>Зберегти</button></div>
+</form>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script>{% endblock %}

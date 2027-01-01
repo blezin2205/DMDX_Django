@@ -1,137 +1,83 @@
-{% extends 'supplies/base/base_for_home.html' %}
+{% extends 'supplies/base/base.html' %}
 {% load static %}
-{% load crispy_forms_filters %}
-{% load crispy_forms_tags %}
-{% load bootstrap %}
-{% load mathfilters %}
-{% load myapp_extras %}
-
-{% block title %}
-{{ title }}
-{% endblock %}
-
+{% block title %}{{ title }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/app-home.css'%}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/client-portal.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page home-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<div class="container py-1">
-    {% include 'partials/clients/client_portal_tabs.html' %}
-
-    <form method="get" class="filter-toolbar-form mb-2">
-        <div class="filter-panel bg-light border shadow-sm rounded-3">
-            <div class="filter-grid">
-                <div class="filter-field">{{ suppFilter.form.category|as_crispy_field }}</div>
-                <div class="filter-field">{{ suppFilter.form.ref|as_crispy_field }}</div>
-                <div class="filter-field">{{ suppFilter.form.SMN_code|as_crispy_field }}</div>
-                <div class="filter-field field-name">{{ suppFilter.form.name|as_crispy_field }}</div>
-            </div>
-            <div class="filter-actions">
-                <button class="btn btn-primary btn-sm" type="submit">
-                    <i class="bi bi-search me-1"></i>Застосувати
-                </button>
-                <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-            </div>
+<form method="get" action="{% url 'home' %}" class="crm" autocomplete="off"
+      hx-get="{% url 'home' %}"
+      hx-trigger="submit, input delay:350ms from:#home-search, change from:find select"
+      hx-target="#home-results" hx-select="#home-results" hx-swap="outerHTML"
+      hx-select-oob="#home-reset" hx-replace-url="true" hx-sync="this:replace">
+    <header class="crm-head">
+        <h1>Товари</h1>
+        {% include 'partials/clients/client_portal_tabs.html' %}
+    </header>
+    <section class="crm-card" aria-label="Фільтри товарів">
+        <div class="crm-filters">
+            <label class="crm-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Пошук товарів</span>
+                <input type="search" id="home-search" name="search" placeholder="Назва, REF або SMN"
+                       value="{{ suppFilter.form.search.value|default_if_none:'' }}">
+            </label>
+            {% include 'partials/common/crm_filter_select.html' with field=suppFilter.form.category label="Категорія" %}
+            <span id="home-reset">{% if home_filtered %}<a href="{% url 'home' %}" class="crm-btn crm-btn--quiet"><i class="bi bi-x-lg"></i>Скинути</a>{% endif %}</span>
         </div>
-    </form>
-</div>
+    </section>
+</form>
 
-<table class="table centred mt-3 w-auto mx-auto">
-  <thead class="thead-dark">
-    <tr>
-      <th scope="col" class="textAlignLeft">({{supplies|length}}) Назва товару</th>
-      <th scope="col">Пакування / Тести</th>
-        <th scope="col">Категорія</th>
-        <th scope="col">REF</th>
-        <th scope="col">SMN</th>
-    <th>
-    </th>
-    </tr>
-  </thead>
-  <tbody id="cart-badge">
-    {% for el in supplies %}
-     <tr>
-      <th scope="row" style="text-align: left; max-width: 350px">
-      {% if el.image %}
-      <div style="display:flex; flex-direction: row;">
-
-          <a href="#" class="pop">
-              <div datasrc="{{ el.image.url }}"><i class="bi bi-card-image"></i></div>
-</a>
-
-              <div class="modal fade" id="imagemodal" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content" style="background-color: rgba(255,246,16,0); border-color: rgba(255,246,16,0)">
-      <div class="modal-body">
-         <a class="full_image_view" href=""><img src="" class="imagepreview" style="width: 100%" ></a>
-      </div>
+<div id="home-results" class="crm oc">
+    {% if supplies %}
+    <div class="home-table-wrap">
+        <table class="table centred table-sm align-middle home-stock cp-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="textAlignLeft col-name">Назва товару</th>
+                    <th scope="col">Пакування / Тести</th>
+                    <th scope="col">Категорія</th>
+                    <th scope="col">REF</th>
+                    <th scope="col">SMN</th>
+                    <th scope="col" class="cp-cart">У кошик</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for el in supplies %}
+                <tr>
+                    <th scope="row" class="text-start col-name"><span class="home-name">{{ el.name }}</span>{% if el.image %} <a href="{{ el.image.url }}" class="cp-photo" data-photo data-title="{{ el.name }}" title="Фото товару" aria-label="Фото: {{ el.name }}"><i class="bi bi-image"></i></a>{% endif %}</th>
+                    <td>{{ el.package_and_tests|default_if_none:'' }}</td>
+                    <td>{{ el.category.name }}</td>
+                    <td{% if el.ref %} data-label="REF"{% endif %}>{{ el.ref|default_if_none:'' }}</td>
+                    <td{% if el.SMN_code %} data-label="SMN"{% endif %}>{{ el.SMN_code|default_if_none:'' }}</td>
+                    <td class="cp-cart"><span class="home-table-precart">{% include 'partials/cart/add_precart_button_general.html' with place_id=place.id %}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-  </div>
+    {% include 'partials/common/_page_nav.html' with page=supplies %}
+    {% else %}
+    <div class="oc-empty">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        {% if has_categories %}
+        <p>За цими умовами товарів немає</p>
+        <a href="{% url 'home' %}" class="crm-btn">Скинути фільтри</a>
+        {% else %}
+        <p>Для вашої організації ще не відкрито жодної категорії товарів. Зверніться до свого менеджера.</p>
+        {% endif %}
+    </div>
+    {% endif %}
 </div>
 
-              <script>
-              $(function() {
-		$('.pop').on('click', function() {
-            let src = $(this).find('div').attr('datasrc')
-			$('.imagepreview').attr('src', src);
-            $('.full_image_view').attr('href', src);
-			$('#imagemodal').modal('show');
-		});
-});
-              </script>
-
-{% endif %}
-          {{ el.name }} </div> </th>
-      <td>
-       {% if el.package_and_tests is not none %}
-                        {{ el.package_and_tests }}
-                {% endif %}
-
-      </td>
-      <td>{{ el.category.name }}</td>
-      <td>
-
-          {% if el.ref is not none %}
-                        {{ el.ref }}
-                {% endif %}
-      </td>
-        <td>
-
-          {% if el.SMN_code is not none %}
-                        {{ el.SMN_code }}
-                {% endif %}
-      </td>
-        <td>
-            {% include 'partials/cart/add_precart_button_general.html' with el=el place_id=place.id %}
-            </td>
-    </tr>
-     {% endfor %}
-
-  </tbody>
-</table>
-
-    {% if supplies.paginator.num_pages > 1 %}
-    <nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
-        <div class="btn-group home-view-switch home-pagination" role="group">
-            {% if supplies.has_previous %}
-                <a class="btn home-view-btn" href="{% my_url supplies.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Попередня сторінка" aria-disabled="true">&laquo;</span>
-            {% endif %}
-            {% pagination_page_numbers supplies 5 as home_page_nums %}
-            {% for i in home_page_nums %}
-                {% if supplies.number == i %}
-                    <span class="btn home-view-btn active" aria-current="page">{{ i }}</span>
-                {% else %}
-                    <a class="btn home-view-btn" href="{% my_url i 'page' request.GET.urlencode %}">{{ i }}</a>
-                {% endif %}
-            {% endfor %}
-            {% if supplies.has_next %}
-                <a class="btn home-view-btn" href="{% my_url supplies.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Наступна сторінка" aria-disabled="true">&raquo;</span>
-            {% endif %}
-        </div>
-    </nav>
-    {% endif %}
+<div class="modal fade" id="cp-photo" tabindex="-1" aria-labelledby="cp-photo-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered md-lg"><div class="modal-content">
+    <div class="modal-header"><div><h5 class="modal-title" id="cp-photo-title"></h5></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+    <div class="modal-body md-image"><a target="_blank" rel="noopener" title="Відкрити в повному розмірі"><img src="" alt=""></a></div>
+</div></div></div>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'js/client-portal.js' %}"></script>{% endblock %}

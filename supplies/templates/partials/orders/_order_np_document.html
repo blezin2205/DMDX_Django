@@ -1,0 +1,29 @@
+{% load myapp_extras %}{% load orders_collection %}{% load static %}{% comment %}Накладна НП у два стовпчики: хто і коли / вага та гроші.{% endcomment %}
+<div class="rh-np" role="group" aria-label="Накладна Нової Пошти №{{ waybill.document_id }}">
+    <div class="rh-np-head">
+        <img src="{% static 'images/np_icon.png' %}" alt="Нова Пошта">
+        <h2>№{{ waybill.document_id }}</h2>
+        <span class="oc-chip oc-chip--wrap {% if document.status_code == '9' %}oc-chip--green{% elif document.status_code == '2' %}oc-chip--red{% else %}oc-chip--amber{% endif %}">{{ document.status_desc|default:"Накладну створено, статус ще не надійшов" }}</span>
+        {% if request.user|has_group:"empl" or request.user.is_staff %}{% if waybill.is_deletable %}
+        <button type="button" data-delete-waybill="{% url 'delete_order_waybill' waybill.id %}" data-number="{{ waybill.document_id }}" class="oc-iconbtn oc-iconbtn--danger" title="Видалити накладну" aria-label="Видалити накладну №{{ waybill.document_id }}"><i class="bi bi-trash"></i></button>
+        {% endif %}{% endif %}
+    </div>
+    {% if not document %}<div class="rh-np-cols">
+        <dl><div><dt>Одержувач</dt><dd>{{ waybill.recipient_address|default_if_none:"" }}{% if waybill.recipient_worker %}, {{ waybill.recipient_worker }}{% endif %}</dd></div></dl>
+        <dl><div><dt>Планова доставка</dt><dd>{{ waybill.estimated_time_delivery }}</dd></div><div><dt>Доставка</dt><dd>{{ waybill.cost_on_site }} грн</dd></div></dl>
+    </div>{% else %}<div class="rh-np-cols">
+        <dl>
+            {% if document.counterpartyRecipientDescription or document.recipientAddress or document.recipientFullNameEW or document.phoneRecipient %}<div><dt>Одержувач</dt><dd>{{ document.counterpartyRecipientDescription|default_if_none:"" }}{% if document.recipientAddress %}, {{ document.recipientAddress }}{% endif %}{% if document.recipientFullNameEW %}, {{ document.recipientFullNameEW }}{% endif %}{% if document.phoneRecipient %}, <a href="tel:{{ document.phoneRecipient }}">{{ document.phoneRecipient }}</a>{% endif %}</dd></div>{% endif %}
+            {% if document.warehouseSender %}<div><dt>Відправник</dt><dd>{{ document.warehouseSender }}</dd></div>{% endif %}
+            {% if document.scheduledDeliveryDate %}<div><dt>Планова доставка</dt><dd>{{ document.scheduledDeliveryDate }}</dd></div>{% endif %}
+            {% if document.actualDeliveryDate %}<div><dt>Фактична доставка</dt><dd>{{ document.actualDeliveryDate }}</dd></div>{% endif %}
+            {% if document.recipientDateTime %}<div><dt>Отримано</dt><dd>{{ document.recipientDateTime }}</dd></div>{% endif %}
+        </dl>
+        <dl>
+            {% if document.seatsAmount or document.factualWeight or document.documentWeight %}<div><dt>Місць / вага</dt><dd>{{ document.seatsAmount|default:"—" }} / {% if document.factualWeight %}{{ document.factualWeight }} кг{% else %}—{% endif %}{% if document.documentWeight %} (об'ємна {{ document.documentWeight }} кг){% endif %}</dd></div>{% endif %}
+            {% if document.documentCost or document.payerType %}<div><dt>Доставка</dt><dd>{% if document.documentCost %}{{ document.documentCost }} грн{% endif %}{% if document.documentCost and document.payerType %}, {% endif %}{% if document.payerType %}платник {{ document.payerType|np_term|lower }}{% if document.paymentMethod %}, {{ document.paymentMethod|np_term|lower }}{% endif %}{% endif %}</dd></div>{% endif %}
+            {% if document.announcedPrice %}<div><dt>Оціночна вартість</dt><dd>{{ document.announcedPrice }} грн</dd></div>{% endif %}
+            {% if document.cargoDescriptionString %}<div><dt>Опис</dt><dd>{{ document.cargoDescriptionString }}</dd></div>{% endif %}
+        </dl>
+    </div>
+{% endif %}</div>

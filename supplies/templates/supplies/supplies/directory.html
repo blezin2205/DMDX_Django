@@ -1,0 +1,45 @@
+{% extends 'supplies/base/base.html' %}
+{% load static %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+<div class="crm oc">
+<header class="crm-head"><h1>{{ title }}</h1></header>
+{% include 'partials/common/_page_messages.html' %}
+<div class="ex-dir">
+    <form method="post" class="crm-card ex-form ex-dir-add" data-once>
+        {% csrf_token %}
+        {% include 'partials/common/_field.html' with field=form.name label=directory.add_title wide=1 %}
+        <div class="ex-actions"><button class="crm-btn go-primary" type="submit"><i class="bi bi-plus-lg"></i>Додати</button></div>
+    </form>
+    <div class="ex-dir-list">
+        <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук у списку</span><input type="search" placeholder="Пошук у списку" autocomplete="off" data-dir-search></label>
+        <div class="home-table-wrap"><table class="table home-stock ex-table ex-table--dir">
+            <thead><tr><th scope="col" class="ex-dirname">Назва</th>{% for label, count, link in rows.0.counts %}<th scope="col" class="ex-count">{{ label }}</th>{% endfor %}<th scope="col" class="ex-act"><span class="visually-hidden">Дії</span></th></tr></thead>
+            <tbody id="dir-rows">{% for row in rows %}{% include 'partials/supplies/directory_row.html' %}{% endfor %}</tbody>
+        </table></div>
+        <p class="ex-empty" id="dir-empty" hidden>Нічого не знайдено</p>
+    </div>
+</div>
+</div>
+<div class="modal fade" id="ex-delete" tabindex="-1" aria-labelledby="ex-delete-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content crm oc" autocomplete="off">
+    <div class="modal-header"><h5 class="modal-title" id="ex-delete-title"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+    <div class="modal-body ex-delete">
+        <div data-full><p>{{ directory.warning }}</p><ul></ul><label>Щоб видалити, введіть назву: <b></b><input type="text" name="confirm" autocomplete="off"></label></div>
+        <p data-empty>Повʼязаних записів немає.</p>
+        <p class="ex-err" role="alert" hidden></p>
+    </div>
+    <div class="modal-footer"><button type="button" class="crm-btn" data-bs-dismiss="modal">Скасувати</button><button type="submit" class="crm-btn rh-danger"><i class="bi bi-trash"></i>Видалити</button></div>
+</form></div></div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script>{% endblock %}

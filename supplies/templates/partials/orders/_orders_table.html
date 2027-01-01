@@ -1,0 +1,30 @@
+{% load orders_collection %}{% comment %}
+Одна таблиця на весь список: групи — рядки-розділювачі, тож колонки не «стрибають».
+{% endcomment %}
+<div class="oc-tablewrap">
+    <table class="oc-table oc-table--orders">
+        <thead>
+            <tr>
+                <th><span class="visually-hidden">Вибір</span></th>
+                <th>№</th>
+                <th>Організація</th>
+                <th>Статус</th>
+                <th>Створено</th>
+                <th>Нова Пошта</th>
+                <th>Зв'язки</th>
+                <th>Коментар</th>
+                <th><span class="visually-hidden">Дії</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if orders_group_by_status %}
+                {% for group in orders|group_orders %}
+                    <tr class="oc-tr-group"><th colspan="9" scope="colgroup">{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></th></tr>
+                    {% for order in group.items %}{% include 'partials/orders/order_card_tr.html' %}{% endfor %}
+                {% endfor %}
+            {% else %}
+                {% for order in orders %}{% include 'partials/orders/order_card_tr.html' %}{% endfor %}
+            {% endif %}
+        </tbody>
+    </table>
+</div>

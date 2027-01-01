@@ -1,6 +1,2 @@
-{% if cartCountData.precart_items > 0 %}
-                            {% firstof precart_next_url request.get_full_path '/' as next_url %}
-                            <a class="btn btn-cart btn-primary me-3" aria-current="page" style="background: #5bc0de" href="{% url 'precart' %}?next={{ next_url|urlencode }}" >
-  <i class="bi bi-basket"></i> <span class="badge bg-danger">{{ cartCountData.precart_items }}</span>
-</a>
-                             {% endif %}
+{% firstof precart_next_url request.get_full_path '/' as next_url %}
+{% if cartCountData.precart_items > 0 %}<a class="tb-cart tb-cart--preorder" title="Кошик передзамовлення" aria-label="Кошик передзамовлення" href="{% url 'precart' %}?next={{ next_url|urlencode }}"><i class="bi bi-basket"></i><b>{{ cartCountData.precart_items }}</b></a>{% endif %}

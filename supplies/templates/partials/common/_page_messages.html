@@ -1,0 +1,1 @@
+{% for message in messages %}<p class="go-error{% if message.level_tag == 'success' %} ex-ok{% endif %}" role="alert"><i class="bi {% if message.level_tag == 'success' %}bi-check-circle{% else %}bi-exclamation-triangle{% endif %}"></i>{{ message }}</p>{% endfor %}

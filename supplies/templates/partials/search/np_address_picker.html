@@ -1,0 +1,9 @@
+{% load static %}{% comment %}Вибір адреси НП. Лежить усередині <form>; кнопка надсилання (name="add_address_NP") зʼявляється, коли адресу вибрано.
+Параметри: warehouse_label, doors_label. Стилі — np-address.css, сервер — np_address.py.{% endcomment %}
+<div class="np-pick oc">
+    <div class="go-seg" role="radiogroup" aria-label="Тип адреси">
+        <input type="radio" name="recipientType" value="Warehouse" id="np-type-wh" autocomplete="off" checked hx-post="{% url 'np-address-step' %}" hx-trigger="change" hx-target="#np-address"><label for="np-type-wh">{{ warehouse_label }}</label>
+        <input type="radio" name="recipientType" value="Doors" id="np-type-door" autocomplete="off" hx-post="{% url 'np-address-step' %}" hx-trigger="change" hx-target="#np-address"><label for="np-type-door">{{ doors_label }}</label>
+    </div>
+    <div id="np-address" aria-live="polite">{% include 'partials/search/np_address_step.html' with city=None %}</div>
+</div>

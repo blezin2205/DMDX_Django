@@ -4,7 +4,7 @@ import pytz
 import requests
 from django.urls import reverse, reverse_lazy
 from .models import *
-from .query_utils import places_for_filter_queryset, place_choice_label
+from .query_utils import places_for_filter_queryset, place_choice_label, uk_sort_key
 from django.forms import ModelForm, Form
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -25,26 +25,16 @@ class AppSettingsForm(ModelForm):
         fields = ['enable_show_other_booked_cart',
                   'disable_order_confirmation_send_action',
                   'enable_preorder_editing_awaiting_state']
-        widgets = {
-            'enable_show_other_booked_cart': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'disable_order_confirmation_send_action': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'enable_preorder_editing_awaiting_state': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        labels = {
+            'enable_show_other_booked_cart': 'Показувати бронювання всіх користувачів',
+            'disable_order_confirmation_send_action': 'Відправляти замовлення без підтвердження',
+            'enable_preorder_editing_awaiting_state': 'Редагувати передзамовлення в будь-якому статусі',
         }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        toggle_url = reverse('app_settings_toggle')
-        for name in self.Meta.fields:
-            vals = f"js:{{field: '{name}', value: event.target.checked}}"
-            self.fields[name].widget.attrs.update(
-                {
-                    'hx-post': toggle_url,
-                    'hx-trigger': 'change',
-                    'hx-params': 'field,value',
-                    'hx-swap': 'none',
-                    'hx-vals': vals,
-                }
-            )
+        help_texts = {
+            'enable_show_other_booked_cart': 'Лічильник броні у шапці рахує кошики всіх користувачів, а не лише ваших організацій.',
+            'disable_order_confirmation_send_action': 'Кнопка «Відправити» у списку замовлень спрацює одразу, без запитання «Ви впевнені?».',
+            'enable_preorder_editing_awaiting_state': 'Кількість і товари можна змінювати й після того, як передзамовлення пішло в роботу.',
+        }
 
 
 class CreateNPParselForm(ModelForm):
@@ -69,16 +59,18 @@ class CreateNPParselForm(ModelForm):
         self.fields['description'].label = "Опис"
         self.fields['cost'].label = "Оціночна вартість (грн)"
         self.fields['dateDelivery'].label = "Дата відправки"
-        self.fields['sender_np_place'].label = "Відділення відправки"
+        self.fields['sender_np_place'].label = "Звідки відправляємо"
+        self.fields['sender_np_place'].empty_label = 'Виберіть адресу'
+        # «сьогодні» рахується на кожне відкриття, а не один раз під час запуску сервера
+        today = datetime.datetime.now(pytz.timezone('Europe/Kiev')).date()
+        self.fields['dateDelivery'].initial = today
+        self.fields['dateDelivery'].widget.attrs['min'] = today.isoformat()
 
     payment_user_type = forms.ChoiceField(choices=CreateParselModel.PaymentUserType.choices)
     payment_money_type = forms.ChoiceField(choices=CreateParselModel.PaymentMoneyType.choices)
     cargo_type = forms.ChoiceField(choices=CargoType.choices(), initial=CargoType.PARCEL.value)
     weight = forms.DecimalField(max_digits=5)
-    dateDelivery = forms.DateField(
-        widget=forms.DateInput(attrs={'type': 'date', 'min': datetime.datetime.now(pytz.timezone('Europe/Kiev')).date()}),
-        initial=datetime.datetime.now(pytz.timezone('Europe/Kiev')).date()
-    )
+    dateDelivery = forms.DateField(widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
 
 
 class GeneralSupplyForm(ModelForm):
@@ -101,7 +93,7 @@ class CreateClientForm(ModelForm):
         self.fields['name'].label = "Назва організації"
         self.fields['city_ref'].label = "Місто"
         self.fields['address'].label = "Адреса"
-        self.fields['link'].label = "Ссилка"
+        self.fields['link'].label = "Посилання на карту"
         self.fields['organization_code'].label = "ЄДРПОУ"
         self.fields['allowed_categories'].label = "Дозволені категорії"
         self.fields['isPrivatePlace'].label = "Приватна організація"
@@ -110,6 +102,16 @@ class CreateClientForm(ModelForm):
         self.fields['allowed_categories'].widget = forms.CheckboxSelectMultiple()
         self.fields['allowed_categories'].queryset = Category.objects.order_by('name')
 
+        cities = self.fields['city_ref']
+        cities.empty_label = 'Виберіть місто'
+        cities.choices = sorted(cities.choices, key=lambda choice: (choice[0] != '', uk_sort_key(choice[1])))
+
+    def clean(self):
+        data = super().clean()
+        if data.get('name') and data.get('city_ref') and Place.objects.filter(
+                name__iexact=data['name'], city_ref=data['city_ref']).exists():
+            self.add_error('name', 'Організація з такою назвою в цьому місті вже є')
+        return data
 
     def clean_organization_code(self):
         orgCode = self.cleaned_data['organization_code']
@@ -124,34 +126,39 @@ class ClientForm(ModelForm):
     class Meta:
         model = Place
         exclude = ['city', 'user', 'ref_NP', 'isAddedToNP', 'name_in_NP']
+        labels = {
+            'name': 'Назва організації', 'city_ref': 'Місто', 'address': 'Адреса', 'link': 'Посилання на карту',
+            'allowed_categories': 'Дозволені категорії', 'organization_code': 'ЄДРПОУ',
+            'isPrivatePlace': 'Приватна організація', 'isDocumentsRequired': 'Потрібні документи для замовлень',
+            'address_NP': 'Адреса доставки', 'worker_NP': 'Контактна особа-отримувач',
+        }
 
     def __init__(self, *args, **kwargs):
-        super(ClientForm, self).__init__(*args, **kwargs)
-        self.fields['name'].label = "Назва організації"
-        self.fields['city_ref'].label = "Місто"
-        self.fields['address'].label = "Адреса"
-        self.fields['link'].label = "Ссилка"
-        self.fields['allowed_categories'].label = "Дозволені категорії"
-        self.fields['address_NP'].label = "Адреса відправки"
-        self.fields['isPrivatePlace'].label = "Приватна організація"
-        self.fields['isDocumentsRequired'].label = "Потрібні документи для замовлень"
-        self.fields['worker_NP'].label = "Контакта особа отримання відправки"
-        self.fields['organization_code'].label = "ЄДРПОУ"
-        self.fields['city_ref'].widget.attrs.update({'class': 'form-select'})
-        self.fields['allowed_categories'].widget = forms.CheckboxSelectMultiple()
-        self.fields['allowed_categories'].queryset = Category.objects.order_by('name')
-        self.fields['address_NP'].widget.attrs.update({'class': 'form-select'})
-        self.fields['worker_NP'].widget.attrs.update({'class': 'form-select'})
+        super().__init__(*args, **kwargs)
+        categories = self.fields['allowed_categories']
+        categories.widget = forms.CheckboxSelectMultiple()
+        categories.queryset = Category.objects.order_by('name')
+        cities = self.fields['city_ref']
+        cities.empty_label = 'Виберіть місто'
+        cities.choices = sorted(cities.choices, key=lambda choice: (choice[0] != '', uk_sort_key(choice[1])))
+        # лише адреси й контакти цієї організації; контакт потрібен збережений у Новій Пошті
+        for name, queryset in (
+                ('address_NP', self.instance.delivery_places.order_by('cityName', 'addressName')),
+                ('worker_NP', self.instance.workers.filter(ref_NP__isnull=False, ref_counterparty_NP__isnull=False))):
+            self.fields[name].empty_label = 'Не вибрано'
+            self.fields[name].queryset = queryset
+        self.fields['organization_code'].widget.attrs.update({'inputmode': 'numeric', 'autocomplete': 'off'})
 
     def clean_organization_code(self):
-        orgCode = (self.cleaned_data.get('organization_code') or '').strip()
-        if not orgCode:
-            return None
-        if len(orgCode) != 8:
-            raise forms.ValidationError("ЄДРПОУ має 8 цифр!")
-        if orgCode and not orgCode.isdigit():
-            raise forms.ValidationError("Тільки цифри!")
-        return orgCode
+        code = (self.cleaned_data.get('organization_code') or '').strip()
+        # старий код із 7 цифр не має заважати зберегти решту полів
+        if not code or code == (self.initial.get('organization_code') or '').strip():
+            return code or None
+        if not (code.isascii() and code.isdigit()):
+            raise forms.ValidationError('Тільки цифри')
+        if len(code) != 8:
+            raise forms.ValidationError('ЄДРПОУ має 8 цифр')
+        return code
 
 
 class ClientFormForParcel(ModelForm):
@@ -176,7 +183,7 @@ class WorkerForm(ModelForm):
         self.fields['name'].label = "Ім'я"
         self.fields['secondName'].label = "Прізвище"
         self.fields['middleName'].label = "По-батькові"
-        self.fields['telNumber'].label = "Телефон в форматі 38..."
+        self.fields['telNumber'].label = "Телефон"
         self.fields['position'].label = "Посада"
 
     def clean_telNumber(self):
@@ -272,13 +279,6 @@ class LoginForm(AuthenticationForm):
       fields = '__all__'
 
 
-class NewDeliveryForm(forms.Form):
-    description = forms.CharField(widget=forms.Textarea(attrs={'rows': 15, 'cols': 40, 'id': 'id_description'}))
-    def __init__(self, *args, **kwargs):
-        super(NewDeliveryForm, self).__init__(*args, **kwargs)
-        self.fields['description'].label = 'Відскановані штрих-коди з розділом "пробіл"'
-
-
 class ServiceNoteForm(ModelForm):
     class Meta:
       model = ServiceNote
@@ -289,6 +289,8 @@ class ServiceNoteForm(ModelForm):
         place_qs = places_for_filter_queryset()
         self.fields['for_place'].queryset = place_qs
         self.fields['for_place'].label_from_instance = place_choice_label
+        self.fields['for_place'].empty_label = None
+        self.fields['for_place'].widget = forms.RadioSelect(choices=self.fields['for_place'].choices)
         self.fields['description'].label = "Опис виконаних робіт"
         self.fields['for_place'].label = "Клієнт"
 
@@ -320,6 +322,7 @@ class SupplyForm(ModelForm):
         super(SupplyForm, self).__init__(*args, **kwargs)
         self.fields['supplyLot'].label = "LOT"
         self.fields['count'].label = "Кількість"
+        self.fields['count'].required = True
         # self.fields['countOnHold'].label = "Кількість на резерві"
         self.fields['expiredDate'].label = "Термін придатності"
 
@@ -352,6 +355,14 @@ class NewGeneralSupplyForm(ModelForm):
         self.fields['package_and_tests'].label = "Пакування та кількість тестів"
         self.fields['image'].label = "Картинка"
         self.fields['SMN_code'].label = "SMN код"
+        self.fields['category'].empty_label = 'Виберіть категорію'
+
+
+def _unique_name(form, message):
+    name = form.cleaned_data['name']
+    if form._meta.model.objects.filter(name__iexact=name).exclude(pk=form.instance.pk).exists():
+        raise forms.ValidationError(message)
+    return name
 
 
 class NewCityForm(ModelForm):
@@ -363,6 +374,9 @@ class NewCityForm(ModelForm):
         super(NewCityForm, self).__init__(*args, **kwargs)
         self.fields['name'].label = "Назва міста"
 
+    def clean_name(self):
+        return _unique_name(self, 'Таке місто вже є')
+
 
 class NewCategoryForm(ModelForm):
     class Meta:
@@ -372,6 +386,9 @@ class NewCategoryForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super(NewCategoryForm, self).__init__(*args, **kwargs)
         self.fields['name'].label = "Назва категорії"
+
+    def clean_name(self):
+        return _unique_name(self, 'Така категорія вже є')
 
 
 class OrderInCartForm(ModelForm):
@@ -431,9 +448,13 @@ class DeviceForm(ModelForm):
     class Meta:
         model = Device
         exclude = ['in_place', 'in_city']
+        widgets = {'date_installed': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'})}
 
     def __init__(self, *args, **kwargs):
         super(DeviceForm, self).__init__(*args, **kwargs)
+        self.fields['general_device'].queryset = GeneralDevice.objects.order_by('name')
+        self.fields['image'].label = "Фото"
+        self.fields['image'].widget.attrs['accept'] = 'image/*'
         self.fields['general_device'].label = "Прилад"
         self.fields['serial_number'].label = "Серійний номер"
         self.fields['date_installed'].label = "Дата інсталяції"

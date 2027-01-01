@@ -1,0 +1,12 @@
+{% load myapp_extras %}{% comment %}Пов'язані передзамовлення/договори та позначка документів.{% endcomment %}
+{% if order.for_preorder %}
+    {% include 'partials/orders/_order_preorder_chip.html' with preorder=order.for_preorder %}
+{% endif %}
+{% if order.card_related_preorders_count > 0 %}
+    {% for preorder in order.related_preorders.all %}{% include 'partials/orders/_order_preorder_chip.html' %}{% endfor %}
+{% endif %}
+{% if request.user|has_group:"empl" or request.user.is_staff %}
+    {% if order.place and not order.place.isDocumentsRequired %}
+        <span class="oc-chip {% if order.isComplete %}oc-chip--ghost{% else %}oc-chip--amber{% endif %}" title="Без документів для цієї організації"><i class="bi bi-file-earmark-x"></i>Без документів</span>
+    {% endif %}
+{% endif %}

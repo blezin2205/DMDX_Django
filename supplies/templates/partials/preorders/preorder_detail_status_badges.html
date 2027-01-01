@@ -1,31 +1,5 @@
-{% if order.state_of_delivery == 'Complete' %}
-    <div class="badge bg-success d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-check-circle"></i>
-        <span>Повністю поставлено</span>
-    </div>
-{% elif order.state_of_delivery == 'Complete_Handle' %}
-    <div class="badge bg-success d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-check-circle"></i>
-        <span>Повністю поставлено (Закрито вручну)</span>
-    </div>
-{% elif order.state_of_delivery == 'Partial' %}
-    <div class="badge bg-warning d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-hourglass-split"></i>
-        <span>Частково поставлено</span>
-    </div>
-{% elif order.state_of_delivery == 'awaiting_from_customer' %}
-    <div class="badge bg-info d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-pencil-square"></i>
-        <span>Формується замовником</span>
-    </div>
-{% elif order.state_of_delivery == 'accepted_by_customer' %}
-    <div class="badge bg-primary d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-check2-all"></i>
-        <span>Підтверджено замовником</span>
-    </div>
-{% elif order.state_of_delivery == 'Awaiting' %}
-    <div class="badge bg-warning d-flex align-items-center gap-2 p-2">
-        <i class="bi bi-truck"></i>
-        <span>Замовлено у виробника</span>
-    </div>
-{% endif %}
+{% load orders_collection %}{% comment %}Стан передзамовлення біля номера; оновлюється окремо після зміни кількості.{% endcomment %}
+<span id="preorder-detail-status-badges" class="rh-chips"{% if oob_swap %} hx-swap-oob="outerHTML"{% endif %}>
+    {% with meta=order|preorder_state_meta %}<span class="oc-chip {{ meta.chip }}"><i class="bi {{ meta.icon }}"></i>{{ meta.label }}</span>{% endwith %}
+    {% if order.isClosed %}<span class="oc-chip"><i class="bi bi-archive"></i>Архів</span>{% endif %}
+</span>

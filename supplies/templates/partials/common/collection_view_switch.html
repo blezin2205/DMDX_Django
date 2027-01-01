@@ -1,0 +1,46 @@
+{% comment %}
+Перемикач вигляду списку. Очікує:
+  switch_mode    — поточний режим ('grid' | 'rows' | 'table')
+  switch_url     — куди слати POST (віддає оновлений список)
+  switch_target  — CSS-селектор контейнера списку
+  switch_count   — підпис праворуч (необов'язковий)
+Вибір зберігається в AppSettings, тому тримається між сесіями.
+{% endcomment %}
+<div class="oc oc-toolbar">
+    <span class="oc-toolbar-label">Вигляд</span>
+    <div class="oc-seg" role="group" aria-label="Вигляд списку">
+        <button type="button" aria-pressed="{% if switch_mode == 'grid' %}true{% else %}false{% endif %}"
+                hx-post="{{ switch_url }}" hx-vals='{"view_mode": "grid"}'
+                hx-include="closest form" hx-target="{{ switch_target }}" hx-swap="innerHTML">
+            <i class="bi bi-grid-3x3-gap"></i>Плитки
+        </button>
+        <button type="button" aria-pressed="{% if switch_mode == 'rows' %}true{% else %}false{% endif %}"
+                hx-post="{{ switch_url }}" hx-vals='{"view_mode": "rows"}'
+                hx-include="closest form" hx-target="{{ switch_target }}" hx-swap="innerHTML">
+            <i class="bi bi-list-ul"></i>Рядки
+        </button>
+        {% if collection_table_available %}
+        <button type="button" aria-pressed="{% if switch_mode == 'table' %}true{% else %}false{% endif %}"
+                hx-post="{{ switch_url }}" hx-vals='{"view_mode": "table"}'
+                hx-include="closest form" hx-target="{{ switch_target }}" hx-swap="innerHTML">
+            <i class="bi bi-table"></i>Таблиця
+        </button>
+        {% endif %}
+    </div>
+
+    <span class="oc-toolbar-label">Групувати за статусом</span>
+    <div class="oc-seg" role="group" aria-label="Групування за статусом">
+        <button type="button" aria-pressed="{% if orders_group_by_status %}true{% else %}false{% endif %}"
+                hx-post="{{ switch_url }}" hx-vals='{"group_by_status": "1"}'
+                hx-include="closest form" hx-target="{{ switch_target }}" hx-swap="innerHTML">Так</button>
+        <button type="button" aria-pressed="{% if orders_group_by_status %}false{% else %}true{% endif %}"
+                hx-post="{{ switch_url }}" hx-vals='{"group_by_status": "0"}'
+                hx-include="closest form" hx-target="{{ switch_target }}" hx-swap="innerHTML">Ні</button>
+    </div>
+
+    {% if switch_count %}
+        <span class="oc-toolbar-spacer oc-count">
+            {{ switch_count }} {{ switch_count_suffix }}{% if switch_page.paginator.num_pages > 1 %} · стор. {{ switch_page.number }} з {{ switch_page.paginator.num_pages }}{% endif %}
+        </span>
+    {% endif %}
+</div>

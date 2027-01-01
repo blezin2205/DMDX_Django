@@ -1,69 +1,4 @@
-/**
- * Home / child supply list views only.
- * Shell helpers live in app-shell.css. Included from home_staff_base (desktop/mobile).
- */
-
-@media (max-width: 575.98px) {
-    #supplyHistoryModal .modal-content {
-        height: 100vh;
-        margin: 0;
-        border-radius: 0;
-    }
-    #supplyHistoryModal .modal-header {
-        padding: 0.75rem 1rem;
-        border-bottom: 1px solid #dee2e6;
-    }
-    #supplyHistoryModal .modal-body {
-        height: calc(100vh - 56px);
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-        padding: 0;
-    }
-    #supplyHistoryModal .container-fluid {
-        padding-left: 0;
-        padding-right: 0;
-    }
-    #addNewLotModal .modal-content {
-        height: 100vh;
-        margin: 0;
-        border-radius: 0;
-    }
-    #addNewLotModal .modal-header {
-        padding: 0.75rem 1rem;
-        border-bottom: 1px solid #dee2e6;
-    }
-    #addNewLotModal .modal-body {
-        height: calc(100vh - 56px);
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-        padding: 0;
-    }
-    #addNewLotModal .container-fluid {
-        padding-left: 0;
-        padding-right: 0;
-    }
-}
-
-.loading-state {
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.loading-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 200px;
-}
-
-.filter-panel {
-    max-width: 1080px;
-    margin: 0 auto;
-    padding: 0.55rem 0.65rem;
-    overflow: visible;
-}
+/* Склад і каталог: перемикач виду, сторінки, меню «Вигляд», мобільні картки товарів. */
 
 .home-view-switch {
     background-color: rgba(248, 250, 252, 0.85);
@@ -106,67 +41,6 @@
     opacity: 0.42;
     pointer-events: none;
     cursor: default;
-}
-
-.filter-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(120px, 1fr));
-    gap: 0.45rem 0.6rem;
-    align-items: end;
-}
-
-.filter-field.field-name {
-    grid-column: span 2;
-}
-
-.filter-panel .mb-3 {
-    margin-bottom: 0 !important;
-}
-
-.filter-panel label {
-    margin-bottom: 0.15rem;
-    font-size: 0.77rem;
-    color: #6c757d;
-}
-
-.filter-panel .form-control,
-.filter-panel .form-select {
-    min-height: calc(1.5em + 0.45rem + 2px);
-    padding: 0.2rem 0.5rem;
-    font-size: 0.88rem;
-}
-
-.filter-actions {
-    margin-top: 0.45rem;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    overflow: visible;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.filter-actions-group {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: nowrap;
-}
-
-.filter-actions-group + .filter-actions-group,
-.filter-actions-group + .filter-actions-excel,
-.filter-actions-group .home-table-display-dropdown,
-.filter-actions-group .filter-actions-excel {
-    margin-left: 0.35rem;
-    padding-left: 0.65rem;
-    border-left: 1px solid rgba(148, 163, 184, 0.35);
-}
-
-.filter-actions-excel {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
 }
 
 .home-table-display-dropdown {
@@ -374,7 +248,7 @@ body.home-hide-edit.home-hide-cart .home-supply-list-scope .home-table-actions-c
     scrollbar-gutter: stable;
 }
 
-/* Мобільна картка рядка товару (supply_row_mobile) — рамка як у filter-panel */
+/* Мобільна картка рядка товару (supply_row_mobile) */
 .supply-card-mobile {
     border: 1px solid rgba(148, 163, 184, 0.35);
 }
@@ -465,40 +339,9 @@ body.home-hide-edit.home-hide-cart .home-supply-list-scope .home-table-actions-c
 }
 
 @media (max-width: 991.98px) {
-    .filter-grid {
-        grid-template-columns: repeat(2, minmax(140px, 1fr));
-    }
-    .filter-field.field-name {
-        grid-column: span 2;
-    }
 }
 
 @media (max-width: 575.98px) {
-    .filter-panel {
-        padding: 0.5rem;
-    }
-    .filter-grid {
-        grid-template-columns: 1fr;
-        gap: 0.35rem;
-    }
-    .filter-field.field-name {
-        grid-column: span 1;
-    }
-    .filter-actions-group {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-    .filter-actions-group .btn:not(.home-table-display-menu-btn) {
-        flex: 1 1 auto;
-    }
-    .filter-actions-group .home-table-display-dropdown,
-    .filter-actions-group .filter-actions-excel,
-    .filter-actions-group + .filter-actions-group,
-    .filter-actions-group + .filter-actions-excel {
-        margin-left: 0;
-        padding-left: 0;
-        border-left: none;
-    }
     .supply-card-mobile .table-sm td,
     .supply-card-mobile .table-sm th {
         padding: 0.28rem 0.38rem;
@@ -587,42 +430,7 @@ body.home-hide-edit.home-hide-cart .home-supply-list-scope .home-table-actions-c
 }
 
 /* Supply history modal */
-.supply-history-modal-dialog {
-    max-width: min(1100px, calc(100vw - 1.5rem));
-}
-
-.supply-history-modal-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.65rem 1rem;
-    border-bottom: 1px solid #e9ecef;
-}
-
-.supply-history-modal-heading {
-    min-width: 0;
-}
-
-.supply-history-modal-header .modal-title {
-    font-size: 0.95rem;
-    font-weight: 600;
-}
-
-.supply-history-modal-subtitle {
-    font-size: 0.82rem;
-    color: #6c757d;
-    margin-top: 0.15rem;
-    line-height: 1.3;
-    word-break: break-word;
-}
-
-#supplyHistoryModal .modal-body {
-    height: min(78vh, 720px);
-    min-height: min(78vh, 720px);
-    overflow-y: auto;
-    overflow-x: hidden;
-}
+.md-history { max-width: min(1000px, calc(100vw - 1.5rem)); }
 
 .supply-history-modal {
     padding: 0.75rem 0.85rem 0.85rem;
@@ -915,113 +723,4 @@ body.home-hide-edit.home-hide-cart .home-supply-list-scope .home-table-actions-c
 .home-supply-row-open .edit-gen-sup-btn,
 .home-supply-row-open a {
     cursor: pointer;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog--home-preview {
-    --gen-sup-info-modal-width: min(820px, calc(100vw - 2rem));
-    max-width: var(--gen-sup-info-modal-width);
-    width: var(--gen-sup-info-modal-width);
-}
-
-.gen-sup-info-layout--home-preview {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-}
-
-.gen-sup-info-col--image {
-    border-left: 1px solid #e3e9f1;
-    padding-left: 0.85rem;
-}
-
-.gen-sup-info-image-section {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-}
-
-.gen-sup-info-image-section .gen-sup-info-image-wrap {
-    flex: 1;
-    min-height: 280px;
-}
-
-.gen-sup-info-image-section .gen-sup-info-image {
-    max-height: 360px;
-}
-
-@media (max-width: 767.98px) {
-    .gen-sup-info-layout--home-preview {
-        grid-template-columns: 1fr;
-    }
-
-    .gen-sup-info-col--image {
-        border-left: 0;
-        padding-left: 0;
-        border-top: 1px solid #e3e9f1;
-        padding-top: 0.85rem;
-    }
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog {
-    --gen-sup-info-modal-width: min(1320px, calc(100vw - 2rem));
-    max-width: var(--gen-sup-info-modal-width);
-    width: var(--gen-sup-info-modal-width);
-    margin-left: auto;
-    margin-right: auto;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog > form {
-    width: 100%;
-    margin: 0;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .modal-content {
-    overflow: hidden;
-    width: 100%;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-modal-body {
-    overflow-x: hidden;
-    overflow-y: auto;
-    max-width: 100%;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 42%) minmax(0, 58%);
-    gap: 1.25rem;
-    align-items: start;
-    width: 100%;
-    max-width: 100%;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-col {
-    min-width: 0;
-    max-width: 100%;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-col--lots {
-    border-left: 1px solid #e3e9f1;
-    padding-left: 0.85rem;
-}
-
-#addNewLotModal .gen-sup-info-modal-dialog .lot-modal-section,
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-image-wrap,
-#addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-value {
-    max-width: 100%;
-    box-sizing: border-box;
-}
-
-@media (max-width: 767.98px) {
-    #addNewLotModal .gen-sup-info-modal-dialog .gen-sup-info-col--lots {
-        border-left: 0;
-        padding-left: 0;
-        border-top: 1px solid #e3e9f1;
-        padding-top: 0.85rem;
-    }
-}
-
-@media (max-width: 575.98px) {
-    #addNewLotModal .gen-sup-info-modal-dialog {
-        max-width: 100%;
-        width: 100%;
-    }
 }

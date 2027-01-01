@@ -1,38 +1,17 @@
-{% load bootstrap %}
-{% load mathfilters %}
-{% load myapp_extras %}
 {% if cheked %}
-
-    {% csrf_token %}
-    <button class="btn btn-outline-primary py-0 px-2" 
-    type="submit" 
-    name="export_to_excel_choosed" 
-    role="button" 
-    data-tooltip-content="Експортувати в Excel вибрані замовлення. 
-    Замовлення для однієї організації будуть обєднані в одну таблицю."
-    onmouseover="showTooltip(event, this)"
-    onmouseout="hideTooltip()"
-    ><i class="bi bi-file-earmark-excel fs-4"></i></button>
-
-    <button class="btn btn-outline-primary py-0 px-2"
-            type="button"
-            id="print-selected-orders-btn"
-            role="button"
-            data-tooltip-content="Друкувати вибрані замовлення. Кожне замовлення відкриється в окремому вікні."
-            onmouseover="showTooltip(event, this)"
-            onmouseout="hideTooltip()"><i class="bi bi-printer fs-4"></i></button>
+<button class="crm-btn" type="submit" name="export_to_excel_choosed" title="Експорт в Excel. Замовлення однієї організації будуть в одній таблиці"><i class="bi bi-file-earmark-excel"></i>Excel</button>
+<button class="crm-btn" type="button" id="print-selected-orders-btn" title="Друкувати вибрані замовлення"><i class="bi bi-printer"></i>Друк</button>
 {% endif %}
-
 {% if merge_button_available %}
-
-    {% csrf_token %}
-    <button class="btn btn-outline-primary py-0 px-2" 
-            type="submit" 
-            name="merge_choosed" 
-            role="button" 
-            data-tooltip-content="Об'єднати вибрані замовлення. 
-            Замовлення для однієї організації будуть обєднані в однe замовлення."
-            onmouseover="showTooltip(event, this)"
-            onmouseout="hideTooltip()"
-            ><i class="bi bi-intersect fs-4"></i></button>
+<button class="crm-btn" type="submit" name="merge_choosed" title="Замовлення однієї організації стануть одним замовленням"><i class="bi bi-intersect"></i>Об'єднати</button>
+{% endif %}
+{% if np_count %}
+<span class="crm-bulk-sep" aria-hidden="true"></span>
+<button class="crm-btn" type="submit" name="print_choosed" title="Друкувати маркування НП. Буде враховано лише вибрані замовлення з накладною"><i class="bi bi-upc-scan"></i>Друк маркування<span class="crm-btn-count">{{ np_count }}</span></button>
+<button class="crm-btn" type="submit" name="add_to_register_choosed" title="Додати накладні до реєстру Нової Пошти. Буде враховано лише вибрані замовлення з накладною"><i class="bi bi-file-earmark-medical"></i>До реєстру НП<span class="crm-btn-count">{{ np_count }}</span></button>
+{% endif %}
+{% if cheked and request.user.is_staff %}
+<span class="crm-bulk-sep" aria-hidden="true"></span>
+{% if deletable_waybill_count %}<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="waybills" title="Видалити лише накладні НП, замовлення залишаться"><i class="bi bi-file-earmark-x"></i>Видалити накладні<span class="crm-btn-count">{{ deletable_waybill_count }}</span></button>{% endif %}
+<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="orders" title="Видалити вибрані замовлення разом із накладними"><i class="bi bi-trash"></i>Видалити замовлення</button>
 {% endif %}

@@ -1,6 +1,6 @@
 import datetime
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.contrib.sessions.models import Session
 from django.contrib.auth.models import AbstractUser, Group
@@ -35,11 +35,8 @@ class CustomUser(AbstractUser):
         return self.is_admin() or self.is_engineer() or self.is_staff or self.is_superuser or self.isClient()
 
     def get_user_place_id(self):
-        try:
-            place_id = Place.objects.get(user=self).id
-        except:
-            place_id = "NO EXIST"
-        return place_id
+        place = self.place_set.order_by('id').first()
+        return place.id if place else "NO EXIST"
 
     def _in_auth_group(self, name):
         """Membership check; one group query per user per request when groups aren't prefetched."""
@@ -79,10 +76,14 @@ class CustomUser(AbstractUser):
         if hasattr(self, cache_attr):
             return getattr(self, cache_attr)
         from .app_settings_fields import APP_SETTINGS_CREATE_DEFAULTS
-        app_settings, _created = AppSettings.objects.get_or_create(
-            userCreated=self,
-            defaults=APP_SETTINGS_CREATE_DEFAULTS,
-        )
+        user_settings = AppSettings.objects.filter(userCreated=self).order_by('id')
+        app_settings = user_settings.first()
+        if app_settings is None:
+            # Блокуємо рядок користувача, щоб паралельні запити не створили два записи
+            with transaction.atomic():
+                CustomUser.objects.select_for_update().get(pk=self.pk)
+                app_settings = user_settings.first() or AppSettings.objects.create(
+                    userCreated=self, **APP_SETTINGS_CREATE_DEFAULTS)
         setattr(self, cache_attr, app_settings)
         return app_settings
     
@@ -114,6 +115,15 @@ class TelegramPendingLogin(models.Model):
         return f'pending login {self.telegram_user_id}'
 
 
+ORDERS_VIEW_MODE_CHOICES = (
+    ('grid', 'Плитки'),
+    ('rows', 'Рядки'),
+    ('table', 'Таблиця'),
+)
+ORDERS_VIEW_MODE_VALUES = tuple(value for value, _ in ORDERS_VIEW_MODE_CHOICES)
+ORDERS_VIEW_MODE_DEFAULT = 'grid'
+
+
 class AppSettings(models.Model):
     userCreated = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True)
     push_new_orders = models.BooleanField(default=True)
@@ -127,6 +137,21 @@ class AppSettings(models.Model):
     home_show_order_cart = models.BooleanField(default=True, verbose_name='Кошик замовлення (головна)')
     home_show_precart = models.BooleanField(default=True, verbose_name='Кошик передзамовлення (головна)')
     home_show_smn = models.BooleanField(default=True, verbose_name='Показати SMN (головна)')
+    orders_view_mode = models.CharField(
+        max_length=10,
+        choices=ORDERS_VIEW_MODE_CHOICES,
+        default=ORDERS_VIEW_MODE_DEFAULT,
+        verbose_name='Вигляд списку замовлень',
+    )
+    preorders_view_mode = models.CharField(
+        max_length=10,
+        choices=ORDERS_VIEW_MODE_CHOICES,
+        default=ORDERS_VIEW_MODE_DEFAULT,
+        verbose_name='Вигляд списку передзамовлень',
+    )
+    orders_group_by_status = models.BooleanField(
+        default=True, verbose_name='Групувати списки за статусом'
+    )
 
     def __str__(self):
         return self.userCreated
@@ -595,15 +620,13 @@ class Order(models.Model):
     def isForPreorderOrItemHasPreorder(self):
         return self.supplyinorder_set.filter(supply_in_preorder__isnull=False)
 
-    def get_np_DocumetsIdList(self):
-        set = self.npdeliverycreateddetailinfo_set.all()
-        list = []
-        for obj in set:
-            list.append({"DocumentNumber": obj.document_id})
-        return list
-
-    def get_parsel_delivery_status(self):
-        return int(self.statusnpparselfromdoucmentid_set.first().status_code)
+    def waybills(self):
+        """Накладні НП у порядку створення; у кожної .tracking — її статус або None, якщо НП ще не відповіла."""
+        statuses = {status.docNumber: status for status in self.statusnpparselfromdoucmentid_set.all()}
+        documents = sorted(self.npdeliverycreateddetailinfo_set.all(), key=lambda document: document.id)
+        for document in documents:
+            document.tracking = statuses.get(document.document_id)
+        return documents
 
     def isClientCreated(self):
         return self.userCreated.isClient()
@@ -637,11 +660,29 @@ class NPDeliveryCreatedDetailInfo(models.Model):
     userCreated = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):
-        return f'Накладна № {self.document_id}, для замовлення №{self.for_order.id}'
+        return f'Накладна № {self.document_id}, для замовлення №{self.for_order_id}'
+
+    @property
+    def status_code(self):
+        return self.tracking.status_code if self.tracking else ''
+
+    @property
+    def is_deletable(self):
+        return self.tracking is None or self.tracking.is_document_deletable
+
+    @property
+    def is_gone(self):
+        """У НП такої накладної вже немає: її видалено (2) або не знайдено (3)."""
+        return self.status_code in ('2', '3')
 
     class Meta:
         verbose_name = 'НП Інфо по накладним'
         verbose_name_plural = 'НП Накладні'
+
+
+# Статуси НП, за яких накладну можна видалити: 1 — створена, але не передана до відправки;
+# 102, 103 — відмова. Використовують кнопка в деталях замовлення і run_evening_task.
+NP_DELETABLE_STATUS_CODES = ('1', '102', '103')
 
 
 class StatusNPParselFromDoucmentID(models.Model):
@@ -668,6 +709,9 @@ class StatusNPParselFromDoucmentID(models.Model):
     cargoDescriptionString = models.CharField(max_length=300, blank=True, null=True)
     announcedPrice = models.CharField(max_length=50, blank=True, null=True)
 
+    @property
+    def is_document_deletable(self):
+        return self.status_code in NP_DELETABLE_STATUS_CODES
 
 
 class SupplyInPreorder(models.Model):
@@ -757,6 +801,24 @@ class SupplyInBookedOrder(models.Model):
             count_in_order_in_cart = cart_item.count_in_order
         cond = self.count_in_order - self.countOnHold - count_in_order_in_cart
         return cond <= 0
+
+    @property
+    def count_not_in_orders(self):
+        """Скільки ще можна взяти в замовлення (countOnHold — те, що вже там)."""
+        return max((self.count_in_order or 0) - (self.countOnHold or 0), 0)
+
+    @property
+    def free_count(self):
+        """Те саме, але без покладеного в кошик."""
+        in_cart = getattr(self, 'bookedsupplyinorderincart', None)
+        return max(self.count_not_in_orders - ((in_cart.count_in_order or 0) if in_cart else 0), 0)
+
+    @property
+    def expiry_state(self):
+        today = timezone.localdate()
+        if not self.date_expired or self.date_expired > today:
+            return 'good'
+        return 'today' if self.date_expired == today else 'expired'
 
     def hasSupply(self):
         return self.supply.inSupply.exists()

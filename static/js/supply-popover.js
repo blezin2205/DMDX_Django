@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let currentOpenPopover = null;
     let isPopoverTransitioning = false;
     
-    const popoverList = [...popoverTriggerList].map(popoverTriggerEl => {
+    function initPopover(popoverTriggerEl) {
         console.log('Initializing popover for element:', popoverTriggerEl);
         console.log('Data attributes:', {
             'data-bs-toggle': popoverTriggerEl.getAttribute('data-bs-toggle'),
@@ -72,7 +72,22 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         
         return popover;
-    });
+    }
+
+    let popoverList = [...popoverTriggerList].map(initPopover);
+
+    // Для вмісту, який з'явився після завантаження сторінки (htmx, заміна рядка)
+    window.DmdxInitPopovers = function(root) {
+        popoverList = popoverList.filter(popover => {
+            if (popover._element && popover._element.isConnected) return true;
+            if (popover === currentOpenPopover) currentOpenPopover = null;
+            popover.dispose();
+            return false;
+        });
+        (root || document).querySelectorAll('[data-bs-toggle="popover"]').forEach(el => {
+            if (!bootstrap.Popover.getInstance(el)) popoverList.push(initPopover(el));
+        });
+    };
     
     // Function to load popover data
     function loadPopoverData(triggerElement) {
@@ -169,34 +184,27 @@ function loadPopoverDataForSupplyInfoOnHold(supplyId, contentDiv) {
     const apiUrl = `/api/supply/${supplyId}/hold-info/`;
     console.log('Fetching data from:', apiUrl);
     
-    // Set a timeout to show mock data if the API doesn't respond quickly
-    const timeoutId = setTimeout(() => {
-        console.log('API request timed out, showing mock data');
-        showMockData(contentDiv, supplyId);
-    }, 5000); // 3 second timeout
-    
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
     fetch(apiUrl, {
         headers: {
             'X-CSRFToken': csrftoken
-        }
+        },
+        signal: controller.signal
     })
     .then(response => {
-        clearTimeout(timeoutId);
-        console.log('API response status:', response.status);
         if (!response.ok) {
             throw new Error(`API returned status ${response.status}`);
         }
         return response.json();
     })
-    .then(data => {
-        console.log('API data received:', data);
-        updatePopoverContent(contentDiv, data);
-    })
+    .then(data => updatePopoverContent(contentDiv, data))
     .catch(error => {
-        clearTimeout(timeoutId);
         console.error('Error loading popover data:', error);
-        showMockData(contentDiv, supplyId);
-    });
+        showPopoverError(contentDiv, supplyId);
+    })
+    .finally(() => clearTimeout(timeoutId));
 }
 
 // Function to update popover content with API data
@@ -288,37 +296,19 @@ function updatePopoverContent(contentDiv, data) {
     addPopoverStyles();
 }
 
-// Function to show mock data if the API fails
-function showMockData(contentDiv, supplyId) {
-    console.log('Showing mock data for supply ID:', supplyId);
-    
-    const mockData = {
-        total_on_hold: 5,
-        total_pre_hold: 2,
-        holds: [
-            {
-                type: 'order',
-                order_id: '12345',
-                sup_in_order_id: '67890',
-                place_name: 'Медичний центр "Здоров\'я"',
-                count: 3
-            },
-            {
-                type: 'booked',
-                order_id: '54321',
-                place_name: 'Клініка "Довіра"',
-                count: 2
-            }
-        ]
-    };
-    
-    updatePopoverContent(contentDiv, mockData);
-    
-    // Add a warning message
-    const warningDiv = document.createElement('div');
-    warningDiv.className = 'alert alert-warning mt-2';
-    warningDiv.innerHTML = '<small>Це тестові дані. API недоступний.</small>';
-    contentDiv.appendChild(warningDiv);
+// Дані не завантажились: кажемо про це прямо й даємо спробувати ще раз
+function showPopoverError(contentDiv, supplyId) {
+    contentDiv.innerHTML = `
+        <div class="text-center p-2">
+            <div class="mb-2">Не вдалося завантажити дані про резерв</div>
+            <button type="button" class="btn btn-sm btn-outline-primary">Спробувати ще раз</button>
+        </div>`;
+    contentDiv.querySelector('button').addEventListener('click', event => {
+        // кнопка зникає з DOM, тож без цього клік вважався б кліком поза вікном
+        event.stopPropagation();
+        contentDiv.innerHTML = '<div class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Завантаження…</span></div>';
+        loadPopoverDataForSupplyInfoOnHold(supplyId, contentDiv);
+    });
 }
 
 // Function to add styles for the popover

@@ -1,0 +1,74 @@
+/* Кошики: замовлення, передзамовлення, бронь. Таблиця — home-stock.css, нижня панель — generate-order.css. */
+.cart-table { margin-bottom: 0; }
+.cart-table .ct-lot { min-width: 110px; overflow-wrap: anywhere; }
+.cart-table .ct-exp, .cart-table .ct-free { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cart-table .ct-pre a { color: var(--oc-info); text-decoration: none; }
+.cart-table .ct-pre a:hover { text-decoration: underline; }
+.cart-table .ct-take { width: 128px; }
+.cart-table .ct-del { width: 44px; }
+.cart-table .oc-iconbtn { width: 26px; height: 24px; }
+.cart-table tr.is-skipped > * { color: var(--oc-muted); }
+.cart-table .ct-group > th { padding-top: 12px; color: var(--oc-accent); font-size: .8rem; font-weight: 700; text-align: left; }
+.ct-gone { color: var(--oc-red); }
+
+/* − кількість + */
+.ct-qty { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--oc-line); border-radius: 7px; background: #fff; overflow: hidden; }
+.ct-qty:focus-within { border-color: var(--oc-accent); }
+.ct-qty button { width: 28px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--oc-accent); font-size: 1rem; line-height: 1; }
+.ct-qty button:hover:not(:disabled) { background: var(--oc-accent-soft); }
+.ct-qty button:disabled { opacity: .3; }
+.ct-qty button:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: -2px; }
+.ct-qty input { width: 48px; height: 100%; padding: 0; border: 0; border-inline: 1px solid var(--oc-line-soft); outline: 0; background: transparent; color: var(--oc-ink); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.ct-qty input::-webkit-inner-spin-button, .ct-qty input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- куди: організація, замовлення, передзамовлення ---------- */
+.ct-details { margin: 14px 0 0; padding: 12px 14px; }
+.ct-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ct-line .crm-select select { max-width: 340px; text-overflow: ellipsis; }
+.ct-line .ct-check { display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; font-size: .86rem; cursor: pointer; }
+.ct-line .form-check-input { width: 17px; height: 17px; margin: 0; }
+.ct-org { font-size: .9rem; }
+.ct-org span { color: var(--oc-muted); }
+#cart-target > * { margin-top: 12px; }
+#cart-target.htmx-request { opacity: .5; }
+.ct-options { border: 0; padding: 0; min-width: 0; margin-bottom: 0; }
+.ct-options legend { float: none; width: auto; margin: 0 0 2px; font-size: .86rem; font-weight: 700; }
+.ct-options > p { margin: 0 0 6px; color: var(--oc-muted); font-size: .8rem; }
+.ct-options-list { max-height: 212px; overflow-y: auto; border: 1px solid var(--oc-line); border-radius: 8px; }
+.ct-option { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-bottom: 1px solid var(--oc-line-soft); font-size: .84rem; }
+.ct-option:last-child { border-bottom: 0; }
+.ct-option label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; }
+.ct-option label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-option .form-check-input { margin: 0; flex: none; }
+.ct-option b { white-space: nowrap; }
+.ct-option .oc-chip { flex: none; }
+.ct-option:has(input:checked) { background: var(--oc-accent-soft); }
+
+.go-bar .ct-hint { color: var(--oc-amber); }
+
+@media (max-width: 1099.98px) { .cart-table .ct-extra { display: none; } }
+@media (max-width: 767.98px) {
+    .cart-table > thead { display: none; }
+    .cart-table, .cart-table > tbody { display: block; }
+    .cart-table > tbody > tr { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 12px; height: auto; padding: 8px 0; border-bottom: 1px solid var(--oc-line-soft); }
+    .cart-table > tbody > tr > * { width: auto !important; padding: 0 !important; border: 0 !important; text-align: left; }
+    .cart-table > tbody > tr > .col-name, .cart-table > tbody > .ct-group > th { grid-column: 1 / -1; max-width: none; }
+    .cart-table .ct-ref { max-width: none; color: var(--oc-muted); }
+    .cart-table .ct-lot ~ .ct-free, .cart-table .ct-ref:has(+ .ct-smn) { justify-self: start; }
+    .cart-table .ct-ref:not(:has(+ .ct-smn)) { display: none; }
+    .cart-table .ct-free { color: var(--oc-muted); }
+    .cart-table .ct-free::before { content: 'Доступно: '; }
+    .cart-table .ct-take { grid-column: 2; }
+    .cart-table .ct-del { grid-column: 3; justify-self: end; }
+    .ct-option label { flex-wrap: wrap; gap: 2px 8px; }
+    .ct-option label > span:last-child { flex: 1 1 100%; }
+    .ct-option label > span:empty { display: none; }
+    .ct-option label > input + span:last-child { flex: 1 1 0; }
+    .ct-qty { height: 36px; }
+    .ct-qty button { width: 38px; }
+    .ct-qty input { font-size: 16px; }
+    .cart-table .oc-iconbtn { width: 36px; height: 36px; }
+    .ct-line .crm-select { flex: 1 1 100%; }
+    .ct-line .crm-select select { max-width: none; }
+    .ct-line .ct-check { margin-left: 0; }
+}

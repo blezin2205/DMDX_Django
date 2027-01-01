@@ -1,0 +1,14 @@
+{% comment %}
+Панель списку передзамовлень: перемикач вигляду + список + пагінація.
+{% endcomment %}
+{% url 'preorders_list_refresh' as preorders_refresh_url %}
+<input type="hidden" name="page" value="{{ orders.number|default:1 }}">
+{% if orders.paginator.count %}
+    {% with count_label=orders.paginator.count %}
+        {% include 'partials/common/collection_view_switch.html' with switch_mode=preorders_view_mode switch_url=preorders_refresh_url switch_target="#preorders-list" switch_count=count_label switch_count_suffix="передзамовлень у вибірці" switch_page=orders %}
+    {% endwith %}
+{% else %}
+    {% include 'partials/common/collection_view_switch.html' with switch_mode=preorders_view_mode switch_url=preorders_refresh_url switch_target="#preorders-list" %}
+{% endif %}
+{% include 'partials/preorders/preorders-list.html' %}
+{% include 'partials/preorders/_preorders_pagination.html' %}

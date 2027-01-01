@@ -1,62 +1,32 @@
-{% load mathfilters %}
-{% load myapp_extras %}
+{# Товар із його заброньованими партіями. Кожна дія повертає цей рядок цілком. #}
 <tr class="main_tr">
-{#<form method="POST" action="">#}
-{#{% csrf_token %}#}
-      <th scope="row" style="text-align: left">{{ el.name }}</th>
-      <td>{{ el.package_and_tests }}</td>
-     <td>{{ el.category }}</td>
-      <td>
-
-          {% if el.ref is not none %}
-                        {{ el.ref }}
-                {% endif %}
-      </td>
-     <td>
-
-          {% if el.SMN_code is not none %}
-                        {{ el.SMN_code }}
-                {% endif %}
-      </td>
-
-<td class="supplyRow">
-
-<table class="rounded-3 overflow-hidden table table-light table-borderless mb-0 ">
-  <tbody>
-   {% for supp in supply_list %}
-    <tr class="d-flex justify-content-between">
-
-      <td style="width: 150px"><div>{% if supp.supply.supplyLot is not none %} {{ supp.supply.supplyLot }} {% endif %}</div></td>
-
-    <td style="min-width: 120px">
-            {% if request.user.is_staff %}
-
-                <button style="border: none; background: none; color: blue; font-weight: bold" hx-post="{% url 'minus_from_booked_supply_list_item' %}" hx-vals='{"del_sup_id": "{{ supp.id }}"}' hx-target="closest tr.main_tr" hx-swap="outerHTML">-</button>
-                <span class="px-2" style="font-weight: 600">{{ supp.count_in_order }}</span>
-                {% if supp.countOnHold %}  <span style="background-color: orange; font-weight: 600" class="px-2 rounded-2" data-bs-toggle="tooltip" data-bs-placement="left" data-bs-title="В очікуванні в замовленні">{{ supp.countOnHold }}</span> {% endif %}
-
-                <button style="border: none; background: none; color: blue; font-weight: bold; visibility: {% if supp.supply.count|sub:supp.supply.countOnHold > 0 %}visible{% else %}hidden{% endif %};" hx-post="{% url 'plus_from_booked_supply_list_item' %}" hx-vals='{"del_sup_id": "{{ supp.id }}"}' hx-target="closest tr.main_tr" hx-swap="outerHTML">+</button>
-
-            {% else %}
-
-                    <span class="px-2" style="font-weight: 600">{{ supp.count_in_order }}</span>
-                {% if supp.countOnHold %}  <span style="background-color: orange; font-weight: 600" class="px-2 rounded-2" data-bs-toggle="tooltip" data-bs-placement="left" data-bs-title="В очікуванні в замовленні">{{ supp.countOnHold }}</span> {% endif %}
-
-            {% endif %}
-            </td>
-
-      <td style="width: 100px"> <div style="color:{% if supp.supply.date_is_good %}blue{% elif supp.supply.date_is_today %}orange{% else %}red{% endif %};">{{ supp.date_expired|date:"d.m.Y" }}
- </div>
-      </td>
-
-            <td class="px-4">{% include 'booked_flow/cart_button.html' %}
-
-            </td>
-
-    </tr>
-     {% endfor %}
-  </tbody>
-</table>
-</td>
-{# </form>#}
-    </tr>
+    <th scope="row" class="text-start col-name"><span class="home-name">{{ el.name }}</span></th>
+    <td class="truncate-cell col-pack" title="{{ el.package_and_tests|default_if_none:'' }}">{{ el.package_and_tests|default_if_none:"" }}</td>
+    <td class="truncate-cell col-category" title="{{ el.category.name }}">{{ el.category.name }}</td>
+    <td class="truncate-cell col-ref" title="{{ el.ref|default_if_none:'' }}">{{ el.ref|default_if_none:"" }}</td>
+    <td class="truncate-cell col-smn" title="{{ el.SMN_code|default_if_none:'' }}">{{ el.SMN_code|default_if_none:"" }}</td>
+    <td class="supplyRow">
+        <table class="nested-supply-table">
+            <tbody>
+            {% for supp in supply_list %}
+                <tr data-booked="{{ supp.count_in_order|default_if_none:0 }}">
+                    <td class="bk-lot">{{ supp.supply.supplyLot|default_if_none:"" }}</td>
+                    <td class="bk-pre">{% if supp.supply_in_preorder %}<a href="{% url 'preorderDetail' supp.supply_in_preorder.supply_for_order_id %}?next={{ request.path|urlencode }}" title="Заброньовано для передзамовлення №{{ supp.supply_in_preorder.supply_for_order_id }}">№{{ supp.supply_in_preorder.supply_for_order_id }}</a>{% endif %}</td>
+                    <td class="bk-qty">
+                        <div>
+                            {% if request.user.is_staff %}<button type="button" class="bk-step" title="Зменшити бронь на 1" aria-label="Зменшити бронь на 1"{% if not supp.free_count %} disabled{% endif %}
+                                hx-post="{% url 'minus_from_booked_supply_list_item' %}" hx-vals='{"del_sup_id": "{{ supp.id }}"}' hx-target="closest tr.main_tr" hx-swap="outerHTML"><i class="bi bi-dash"></i></button>{% endif %}
+                            <span class="home-qty">{{ supp.count_in_order }}</span>
+                            {% if request.user.is_staff %}<button type="button" class="bk-step" title="{% if supp.supply.count > supp.supply.countOnHold %}Забронювати ще 1{% else %}На складі немає вільного залишку{% endif %}" aria-label="Забронювати ще 1"{% if not supp.supply.count > supp.supply.countOnHold %} disabled{% endif %}
+                                hx-post="{% url 'plus_from_booked_supply_list_item' %}" hx-vals='{"del_sup_id": "{{ supp.id }}"}' hx-target="closest tr.main_tr" hx-swap="outerHTML"><i class="bi bi-plus"></i></button>{% endif %}
+                        </div>
+                    </td>
+                    <td class="bk-hold">{% if supp.countOnHold %}<span class="oc-chip oc-chip--amber" title="Уже в замовленні, що чекає на відправку">{{ supp.countOnHold }}</span>{% endif %}</td>
+                    <td class="supply-exp-col"><span class="home-exp--{{ supp.expiry_state }}"{% if supp.expiry_state == 'expired' %} title="Прострочено"{% endif %}>{{ supp.date_expired|date:"d.m.Y" }}</span></td>
+                    <td class="bk-actions"><div>{% include 'booked_flow/cart_button.html' %}</div></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </td>
+</tr>

@@ -1,314 +1,54 @@
 {% extends 'supplies/base/base.html' %}
-{% load crispy_forms_filters %}
 {% load static %}
-{% load crispy_forms_tags %}
-
-{% block title %}
-{{ title }}
-{% endblock %}
-
+{% block title %}{{ title }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/edit-client-detail.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/np-address.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<form method="POST" action="" class="client-edit-page">
-  {% csrf_token %}
-
-  {% if messages %}
-    {% for message in messages %}
-      <div class="alert {% if message.level_tag == 'success' %}alert-success{% elif message.level_tag == 'error' %}alert-danger{% elif message.level_tag == 'warning' %}alert-warning{% else %}alert-info{% endif %} alert-dismissible fade show rounded-3 mb-3" role="alert">
-        {{ message }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрити"></button>
-      </div>
-    {% endfor %}
-  {% endif %}
-
-  <div class="row justify-content-center">
-    <div class="col-12 col-lg-10 col-xl-8">
-      <div class="client-edit-stack">
-
-        <section class="client-edit-section" aria-labelledby="client-edit-main-heading">
-          <h2 id="client-edit-main-heading" class="client-edit-section-header mb-0 h6">
-            <i class="bi bi-building" aria-hidden="true"></i>
-            Основна інформація
-          </h2>
-          <div class="client-edit-section-body">
-            {{ form.name|as_crispy_field }}
-            {{ form.city_ref|as_crispy_field }}
-            {{ form.address|as_crispy_field }}
-            {{ form.link|as_crispy_field }}
-            {{ form.isPrivatePlace|as_crispy_field }}
-            {{ form.isDocumentsRequired|as_crispy_field }}
-          </div>
-        </section>
-
-        <section class="client-edit-section client-edit-section--muted" aria-labelledby="client-edit-categories-heading">
-          <h2 id="client-edit-categories-heading" class="client-edit-section-header mb-0 h6">
-            <i class="bi bi-tags" aria-hidden="true"></i>
-            Дозволені категорії
-          </h2>
-          <div class="client-edit-section-body">
-            <label class="form-label d-block mb-2">{{ form.allowed_categories.label }}</label>
-            <div class="client-edit-category-chips mb-3" id="allowed-categories-checkboxes">
-              {% for checkbox in form.allowed_categories %}
-                <label class="client-edit-category-chip" for="{{ checkbox.id_for_label }}">
-                  {{ checkbox.tag }}
-                  <span>{{ checkbox.choice_label }}</span>
-                </label>
-              {% empty %}
-                <div class="text-muted small">Категорії відсутні.</div>
-              {% endfor %}
-            </div>
-            {% if form.allowed_categories.errors %}
-              <div class="text-danger small mb-2">
-                {{ form.allowed_categories.errors|join:", " }}
-              </div>
-            {% endif %}
-            <!-- <div class="client-edit-readonly-badge mb-0 small text-muted">
-              Клікніть по кнопках категорій: натиснули - вибрано, натиснули ще раз - знято.
-            </div> -->
-          </div>
-        </section>
-
-        <section class="client-edit-section client-edit-section--muted" aria-labelledby="client-edit-org-code-heading">
-          <h2 id="client-edit-org-code-heading" class="client-edit-section-header mb-0 h6">
-            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-            ЄДРПОУ
-          </h2>
-          <div class="client-edit-section-body">
-            <div class="client-edit-readonly-badge mb-3">
-              <span class="text-secondary small text-uppercase fw-semibold d-block mb-1" style="letter-spacing: 0.03em;">Поточне значення</span>
-              <span class="fw-semibold text-break" id="organization-code-value">
-                {% if form.organization_code.value %}
-                  {{ form.organization_code.value }}
-                {% elif place.organization_code %}
-                  {{ place.organization_code }}
-                {% else %}
-                  Не вказано
-                {% endif %}
-              </span>
-            </div>
-
-            <!-- <div class="small text-muted mb-3">
-              Щоб уникнути випадкового редагування, поле приховане. Натисніть <i class="bi bi-pencil"></i> для зміни
-              або <i class="bi bi-trash"></i> для видалення. Запит до API Нової Пошти виконується лише якщо ЄДРПОУ було змінено.
-            </div> -->
-
-            <div class="d-flex flex-wrap gap-2 mb-3">
-              <button type="button" class="btn btn-sm btn-outline-primary" id="edit-organization-code-btn">
-                <i class="bi bi-pencil me-1" aria-hidden="true"></i>Редагувати
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-danger" id="delete-organization-code-btn">
-                <i class="bi bi-trash me-1" aria-hidden="true"></i>Видалити
-              </button>
-            </div>
-
-            <div id="organization-code-edit-wrap" class="{% if not form.organization_code.errors %}d-none{% endif %}">
-              {{ form.organization_code|as_crispy_field }}
-              <div class="small text-muted">
-                Введіть 8 цифр або залиште порожнім для видалення.
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="client-edit-section client-edit-section--muted" aria-labelledby="client-edit-np-heading">
-          <h2 id="client-edit-np-heading" class="client-edit-section-header mb-0 h6">
-            <i class="bi bi-truck" aria-hidden="true"></i>
-            <span>Дані для формування накладної НП</span>
-            {% if place.name_in_NP %}
-              <span class="client-edit-section-sub text-break">{{ place.name_in_NP }}</span>
-            {% endif %}
-          </h2>
-          <div class="client-edit-section-body">
-            {% if adressSetExist %}
-              {{ form.address_NP|as_crispy_field }}
-            {% else %}
-              <div class="alert alert-warning py-2 px-3 small mb-3 d-flex align-items-start gap-2" role="alert">
-                <i class="bi bi-exclamation-triangle flex-shrink-0 mt-1" aria-hidden="true"></i>
-                <span>Адреси доставки відсутні; додайте адресу в секції нижче.</span>
-              </div>
-            {% endif %}
-
-            {% if workersSetExist %}
-              {{ form.worker_NP|as_crispy_field }}
-            {% else %}
-              <div class="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-start gap-2 flex-wrap" role="alert">
-                <i class="bi bi-person-x flex-shrink-0 mt-1" aria-hidden="true"></i>
-                <span>Контактні особи відсутні.</span>
-                <button type="button"
-                        class="btn btn-sm btn-outline-primary ms-auto"
-                        id="edit-client-open-add-worker-modal"
-                        data-add-worker-url="{% url 'newWorkerForPlace' clientId %}">
-                  <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Додати працівника
-                </button>
-              </div>
-            {% endif %}
-          </div>
-        </section>
-
-        <section class="client-edit-section client-edit-section--muted" aria-labelledby="client-edit-address-heading">
-          <h2 id="client-edit-address-heading" class="client-edit-section-header mb-0 h6">
-            <i class="bi bi-geo-alt" aria-hidden="true"></i>
-            Додати нову адресу відправки
-          </h2>
-          <div class="client-edit-section-body">
-            <div class="btn-group home-view-switch mb-3" role="group" aria-label="Тип доставки Нової Пошти">
-              <input type="radio" class="btn-check" name="recipientType" value="Warehouse" id="btnradio1" autocomplete="off" checked>
-              <label class="btn home-view-btn" for="btnradio1">На відділення</label>
-
-              <input type="radio" class="btn-check" name="recipientType" value="Doors" id="btnradio2" autocomplete="off">
-              <label class="btn home-view-btn" for="btnradio2">Адресна доставка</label>
-            </div>
-
-            <div class="client-edit-search-panel py-2">
-              {% include 'partials/search/search-city.html' %}
-            </div>
-          </div>
-        </section>
-
-      </div>
-
-      <input type="hidden" name="next" value="{{ request.GET.next }}">
-      <div class="client-edit-actions mt-4 mb-4">
-        <button class="btn btn-primary" type="submit" name="generalSave">
-          <i class="bi bi-check2 me-1" aria-hidden="true"></i>Зберегти
-        </button>
-      </div>
-    </div>
-  </div>
-</form>
+<div class="crm oc">
+<header class="crm-head"><div class="rh-main"><div class="rh-title"><a class="rh-back" href="{{ back_url }}" title="До клієнтів" aria-label="До клієнтів"><i class="bi bi-chevron-left"></i></a><h1>{{ title }}</h1></div><div class="rh-sub"><p class="rh-org">{{ place_title }}</p></div></div></header>
+{% include 'partials/common/_page_messages.html' %}
+<div class="ex-dir ex-dir--np ce">
+    <form method="post" class="crm-card ex-form" id="ce-form" data-once>
+        {% csrf_token %}<input type="hidden" name="next" value="{{ back_url }}">
+        {% for error in form.non_field_errors %}<p class="go-error ex-field--wide"><i class="bi bi-exclamation-triangle"></i>{{ error }}</p>{% endfor %}
+        {% include 'partials/common/_field.html' with field=form.name wide="1" %}
+        {% include 'partials/common/_field.html' with field=form.city_ref %}
+        {% include 'partials/common/_field.html' with field=form.address %}
+        {% include 'partials/common/_field.html' with field=form.link wide="1" %}
+        {% include 'partials/common/_field.html' with field=form.isPrivatePlace %}
+        {% include 'partials/common/_field.html' with field=form.isDocumentsRequired %}
+        {% include 'partials/common/_field.html' with field=form.allowed_categories hint="Товари яких категорій бачить клієнт" no_search="1" %}
+        <h2 class="ce-title">Доставка Новою Поштою</h2>
+        {% with code=form.organization_code %}
+        <div class="ex-field ex-field--wide ce-code{% if code.errors %} is-bad{% endif %}" data-code="{{ old_code }}">
+            <label for="{{ code.id_for_label }}">ЄДРПОУ</label>
+            <div>{{ code }}<button type="button" class="crm-btn" data-code-edit><i class="bi bi-pencil"></i>Змінити</button><button type="button" class="crm-btn" data-code-cancel hidden>Скасувати</button></div>
+            {% for error in code.errors %}<p class="ex-err">{{ error }}</p>{% endfor %}
+            <small data-code-now>{% if place.name_in_NP %}У Новій Пошті: {{ place.name_in_NP }}{% elif old_code %}У Новій Пошті цю організацію ще не додано{% else %}Без коду накладні створюються на приватну особу{% endif %}</small>
+            {% if old_code|length == 7 %}<small class="ce-warn">У коді 7 цифр: можливо, загубився нуль на початку.</small>{% endif %}
+            <small data-code-hint hidden>8 цифр, або порожньо, щоб прибрати код. Після збереження організація зміниться і в Новій Пошті.</small>
+        </div>
+        {% endwith %}
+        {% include 'partials/clients/_edit_address.html' %}
+        <div class="ce-worker"><div id="ce-worker">{% include 'partials/clients/_edit_worker.html' %}</div><button type="button" class="ce-add" data-add-worker="{% url 'newWorkerForPlace' place.id %}"><i class="bi bi-person-plus" aria-hidden="true"></i>Додати контакт</button></div>
+        <div class="ex-actions"><a class="crm-btn" href="{{ back_url }}">Скасувати</a><button class="crm-btn go-primary" type="submit" name="generalSave"><i class="bi bi-check-lg"></i>Зберегти</button></div>
+    </form>
+    <form class="crm-card np-card" hx-post="{% url 'add_client_address' place.id %}" hx-target="#ce-new-address">
+        {% csrf_token %}
+        <h2>Нова адреса доставки</h2>
+        <div id="ce-new-address">{% include 'partials/search/np_address_picker.html' with warehouse_label='На відділення' doors_label='Курʼєром за адресою' %}</div>
+    </form>
+</div>
+</div>
 {% endblock %}
 
-{% block extra_js %}
-<script>
-(function () {
-    function bindCategoryChipButtons() {
-        var container = document.getElementById('allowed-categories-checkboxes');
-        if (!container) {
-            return;
-        }
-
-        function syncChipState(label) {
-            var checkbox = label.querySelector('input[type="checkbox"]');
-            if (!checkbox) {
-                return;
-            }
-            label.classList.toggle('is-selected', checkbox.checked);
-        }
-
-        var chipLabels = container.querySelectorAll('.client-edit-category-chip');
-        chipLabels.forEach(function (label) {
-            syncChipState(label);
-            var checkbox = label.querySelector('input[type="checkbox"]');
-            if (checkbox) {
-                checkbox.addEventListener('change', function () {
-                    syncChipState(label);
-                });
-            }
-        });
-    }
-
-    function bindOrganizationCodeActions() {
-        var editBtn = document.getElementById('edit-organization-code-btn');
-        var deleteBtn = document.getElementById('delete-organization-code-btn');
-        var editWrap = document.getElementById('organization-code-edit-wrap');
-        var valueNode = document.getElementById('organization-code-value');
-        var orgInput = document.getElementById('id_organization_code');
-        if (!editBtn || !deleteBtn || !editWrap || !valueNode || !orgInput) {
-            return;
-        }
-
-        editBtn.addEventListener('click', function () {
-            editWrap.classList.remove('d-none');
-            orgInput.focus();
-            orgInput.select();
-        });
-
-        deleteBtn.addEventListener('click', function () {
-            orgInput.value = '';
-            valueNode.textContent = 'Не вказано';
-            editWrap.classList.add('d-none');
-        });
-    }
-
-    function bindEditClientWorkerModalSubmit(addWorkerUrl) {
-        $('#addNewLotForm').off('submit.editClientWorker').on('submit.editClientWorker', function (e) {
-            e.preventDefault();
-            var formEl = this;
-            var formData = new FormData(formEl);
-            var ev = e.originalEvent;
-            if (ev && ev.submitter) {
-                formData.append(ev.submitter.name, ev.submitter.value);
-            }
-            fetch(addWorkerUrl, {
-                method: 'POST',
-                body: formData,
-                headers: { 'X-CSRFToken': typeof csrftoken !== 'undefined' ? csrftoken : '' },
-                credentials: 'same-origin'
-            })
-                .then(function (response) {
-                    if (!response.ok) {
-                        throw new Error('Помилка збереження');
-                    }
-                    var ct = response.headers.get('Content-Type') || '';
-                    if (ct.indexOf('application/json') !== -1) {
-                        return response.json().then(function (data) {
-                            return { kind: 'json', data: data };
-                        });
-                    }
-                    return response.text().then(function (html) {
-                        return { kind: 'html', html: html };
-                    });
-                })
-                .then(function (result) {
-                    if (result.kind === 'json' && result.data && (result.data.success || result.data.clientId)) {
-                        $('#addNewLotModal').modal('hide');
-                        window.location.reload();
-                        return;
-                    }
-                    if (result.kind === 'html') {
-                        $('#addNewLotContent').html(result.html);
-                        if (typeof htmx !== 'undefined') {
-                            var el = document.getElementById('addNewLotContent');
-                            if (el) {
-                                htmx.process(el);
-                            }
-                        }
-                        bindEditClientWorkerModalSubmit(addWorkerUrl);
-                    }
-                })
-                .catch(function (err) {
-                    console.error(err);
-                    alert(err.message || 'Помилка');
-                });
-        });
-    }
-
-    $(function () {
-        bindCategoryChipButtons();
-        bindOrganizationCodeActions();
-
-        var $btn = $('#edit-client-open-add-worker-modal');
-        if (!$btn.length) {
-            return;
-        }
-        var addWorkerUrl = $btn.data('add-worker-url');
-        if (!addWorkerUrl) {
-            return;
-        }
-        $btn.on('click', function (e) {
-            e.preventDefault();
-            if (typeof showModal !== 'function') {
-                alert('Модальне вікно недоступне. Оновіть сторінку.');
-                return;
-            }
-            showModal('#addNewLotModal', '#addNewLotContent', addWorkerUrl, 'Завантаження форми…', function () {
-                bindEditClientWorkerModalSubmit(addWorkerUrl);
-            });
-        });
-    });
-})();
-</script>
-{% endblock %}
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script><script src="{% static 'js/client-edit.js' %}"></script>{% endblock %}

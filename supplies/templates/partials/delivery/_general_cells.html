@@ -1,0 +1,5 @@
+<th scope="row" class="col-name text-start">{{ item.name }}</th>
+<td class="truncate-cell col-pack" title="{{ item.package_and_tests|default:'' }}">{{ item.package_and_tests|default:"" }}</td>
+<td class="col-category">{{ item.category.name|default:"" }}</td>
+<td class="truncate-cell col-ref" title="{{ item.ref|default:'' }}">{{ item.ref|default:"" }}</td>
+<td class="truncate-cell col-smn" title="{{ item.SMN_code|default:'' }}">{{ item.SMN_code|default:"" }}</td>

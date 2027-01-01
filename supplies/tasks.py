@@ -1,6 +1,8 @@
 import datetime
 import re
 
+from django.db import transaction
+
 from .models import DeliveryOrder, DeliverySupplyInCart, GeneralSupply, Supply
 
 
@@ -176,39 +178,41 @@ def scan_expiry_for_delivery_line(line):
 
 def create_supply_objects(barcode, smn, lot, date_expired, for_delivery_order, search_by_ref=False):
     try:
-        date_expired_date = datetime.datetime.strptime(date_expired, '%y%m%d')
+        with transaction.atomic():
+            date_expired_date = datetime.datetime.strptime(date_expired, '%y%m%d')
 
-        if search_by_ref:
-            gen_sup = GeneralSupply.objects.get(ref=smn)
-        else:
-            gen_sup = find_general_supply_by_smn(smn)
+            if search_by_ref:
+                gen_sup = GeneralSupply.objects.get(ref=smn)
+            else:
+                gen_sup = find_general_supply_by_smn(smn)
 
-        try:
-            sup_delivery = for_delivery_order.deliverysupplyincart_set.get(
-                general_supply=gen_sup, supplyLot=lot, expiredDate=date_expired_date
-            )
-            sup_delivery.count += 1
-        except DeliverySupplyInCart.DoesNotExist:
-            sup_delivery = DeliverySupplyInCart(
-                barcode=barcode,
-                SMN_code=smn,
-                general_supply=gen_sup,
-                supplyLot=lot,
-                count=1,
-                expiredDate_desc=date_expired_date.strftime('%Y-%m-%d'),
-                expiredDate=date_expired_date,
-                isRecognized=True,
-                delivery_order=for_delivery_order,
-            )
-        sup_delivery.save()
+            try:
+                sup_delivery = for_delivery_order.deliverysupplyincart_set.get(
+                    general_supply=gen_sup, supplyLot=lot, expiredDate=date_expired_date
+                )
+                sup_delivery.count += 1
+            except DeliverySupplyInCart.DoesNotExist:
+                sup_delivery = DeliverySupplyInCart(
+                    barcode=barcode,
+                    SMN_code=smn,
+                    general_supply=gen_sup,
+                    supplyLot=lot,
+                    count=1,
+                    expiredDate_desc=date_expired_date.strftime('%Y-%m-%d'),
+                    expiredDate=date_expired_date,
+                    isRecognized=True,
+                    delivery_order=for_delivery_order,
+                )
+            sup_delivery.save()
 
     except Exception:
-        try:
-            sup_delivery = for_delivery_order.deliverysupplyincart_set.get(
-                barcode=barcode, delivery_order=for_delivery_order
-            )
-            sup_delivery.count += 1
-        except DeliverySupplyInCart.DoesNotExist:
+        # задовгий код (кілька злиплися) не має зривати решту списку
+        barcode, smn, lot, date_expired = barcode[:300], smn[:300], lot[:50], date_expired[:50]
+        sup_delivery = for_delivery_order.deliverysupplyincart_set.filter(
+            barcode=barcode).order_by('-isRecognized', 'id').first()
+        if sup_delivery:
+            sup_delivery.count = (sup_delivery.count or 0) + 1
+        else:
             sup_delivery = DeliverySupplyInCart(
                 barcode=barcode,
                 SMN_code=smn,

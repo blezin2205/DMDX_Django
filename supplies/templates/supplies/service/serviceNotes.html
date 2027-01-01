@@ -1,78 +1,53 @@
-{% extends 'supplies/base/app_list_base.html' %}
-{% load static %}
-{% load crispy_forms_filters %}
-{% load crispy_forms_tags %}
-
-{% block title %}
-{{ title }}
+{% extends 'supplies/base/base.html' %}
+{% load static %}{% load myapp_extras %}{% load orders_collection %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
-{% block list_toolbar %}
-    {% if request.user.is_staff %}
-    <a class="btn btn-primary btn-sm my-2" href="{% url 'create_note' %}" role="button">
-        <i class="bi bi-plus-lg me-1"></i>Створити запис
-    </a>
-    {% endif %}
-{% endblock %}
-
-{% block list_filter %}
-    {% if isService %}
-    <form method="get" class="filter-toolbar-form mb-2">
-        <div class="filter-panel bg-light border shadow-sm rounded-3">
-            <div class="filter-grid">
-                <div class="filter-field">{{ serviceFilters.form.for_place|as_crispy_field }}</div>
-                <div class="filter-field">{{ serviceFilters.form.from_user|as_crispy_field }}</div>
-            </div>
-            <div class="filter-actions">
-                <div class="filter-actions-group">
-                    <button class="btn btn-primary btn-sm" type="submit">
-                        <i class="bi bi-search me-1"></i>Застосувати
-                    </button>
-                    <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-                </div>
-            </div>
-        </div>
-    </form>
-    {% endif %}
-{% endblock %}
-
-{% block list_table %}
-<table class="table centred mt-3 w-auto mx-auto table-sm align-middle compact-supply-table">
-    <thead class="thead-dark">
-        <tr>
-            <th scope="col">{{ serviceNotes|length }}</th>
-            <th scope="col" class="textAlignLeft">Опис</th>
-            <th scope="col">Інженер</th>
-            {% if isService %}
-                <th scope="col">Клієнт</th>
-            {% endif %}
-            <th scope="col">Дата</th>
-            {% if request.user.is_staff %}
-                <th scope="col">Action</th>
-            {% endif %}
-        </tr>
-    </thead>
-    <tbody>
-        {% for note in serviceNotes %}
-        <tr>
-            <th scope="row">{{ note.id }}</th>
-            <td style="text-align: left; white-space: pre-line">{{ note.description }}</td>
-            <td>{{ note.from_user.last_name }}</td>
-            {% if isService %}
-                <td>{{ note.for_place.name }}, {{ note.for_place.city_ref.name }}</td>
-            {% endif %}
-            <td>{{ note.dateCreated|date:"d.m.Y" }}</td>
-            {% if request.user.is_staff %}
-            <td>
-                <div class="hstack gap-1 justify-content-end">
-                    {% if request.user == note.from_user %}
-                    <a class="btn btn-sm btn-warning" href="{% url 'updateNote' note.id %}"><i class="bi bi-pencil"></i></a>
-                    {% endif %}
-                </div>
-            </td>
-            {% endif %}
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+{% block content %}
+{% if request.user|has_group:'admin' or request.user|has_group:'engineer' %}{% if place %}{% url 'create_note_for_client' place.id as add_url %}{% else %}{% url 'create_note' as add_url %}{% endif %}{% endif %}
+<div class="crm oc">
+<header class="crm-head">
+    <div class="rh-main"><div class="rh-title">{% if place %}<a class="rh-back" href="/clientsInfo" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>{% endif %}<h1>{{ title }}</h1></div>{% if place %}<div class="rh-sub"><p class="rh-org">{{ place.name }}{% if place.city_ref %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p></div>{% endif %}</div>
+    {% if add_url %}<div class="crm-head-actions"><a class="crm-btn go-primary" href="{{ add_url }}"><i class="bi bi-plus-lg"></i>Новий запис</a></div>{% endif %}
+</header>
+{% if filter %}<form method="get" action="{{ request.path }}" id="ex-form" autocomplete="off"
+      hx-get="{{ request.path }}" hx-trigger="submit, change, input delay:350ms from:#ex-search"
+      hx-target="#ex-results" hx-select="#ex-results" hx-swap="outerHTML" hx-select-oob="#ex-reset"
+      hx-replace-url="true" hx-sync="this:replace">
+    <section class="crm-card" aria-label="Фільтри"><div class="crm-filters">
+        <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук</span><input type="search" id="ex-search" name="q" value="{{ filter.form.q.value|default_if_none:'' }}" placeholder="Опис робіт, клієнт або місто"></label>
+        {% include 'partials/common/crm_filter_select.html' with field=filter.form.for_place label="Клієнт" %}
+        {% include 'partials/common/crm_filter_select.html' with field=filter.form.from_user label="Інженер" %}
+        <span id="ex-reset">{% if is_filtered %}<a class="crm-btn crm-btn--quiet" href="{{ request.path }}"><i class="bi bi-x-lg"></i>Скинути</a>{% endif %}</span>
+    </div></section>
+</form>
+{% endif %}
+<div id="ex-results">
+    {% if notes %}
+    <div class="home-table-wrap"><table class="table home-stock ex-table">
+        <thead><tr><th scope="col" class="ex-date">Дата</th>{% if not place %}<th scope="col" class="ex-client">Клієнт</th>{% endif %}<th scope="col">Виконані роботи</th><th scope="col" class="ex-user">Інженер</th><th scope="col" class="ex-act"><span class="visually-hidden">Дії</span></th></tr></thead>
+        <tbody>
+            {% for note in notes %}
+            <tr>
+                <td class="ex-date">{{ note.dateCreated|date:"d.m.Y" }}<small>№{{ note.id }}</small></td>
+                {% if not place %}<td class="ex-client"><b>{{ note.for_place.name }}</b>{% if note.for_place.city_ref %}<small>{{ note.for_place.city_ref.name }}</small>{% endif %}</td>{% endif %}
+                <td class="ex-note">{{ note.description }}</td>
+                <td class="ex-user">{% if note.from_user %}<span class="oc-avatar" aria-hidden="true">{{ note.from_user|user_initials }}</span>{{ note.from_user.last_name|default:note.from_user.username }}{% endif %}</td>
+                <td class="ex-act">{% if note.from_user_id == request.user.id and add_url %}<a class="oc-iconbtn" href="{% url 'updateNote' note.id %}" title="Редагувати" aria-label="Редагувати запис №{{ note.id }}"><i class="bi bi-pencil"></i></a>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table></div>
+    {% include 'partials/common/_page_nav.html' with page=notes %}
+    {% else %}<p class="ex-empty">{% if is_filtered %}За цими умовами записів немає.{% else %}Сервісних записів ще немає.{% endif %}</p>{% endif %}
+</div>
+</div>
 {% endblock %}

@@ -1,0 +1,96 @@
+{% extends 'supplies/base/base.html' %}
+{% load static custom_filters %}
+{% comment %}Аналітика передзамовлень організації: для клієнта (isAnalytics) — своєї, для працівника — вибраної.{% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/supply-stats.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/client-portal.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page home-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+<div id="home-results" class="crm oc">
+    <header class="crm-head">
+        <div class="rh-main">
+            <div class="rh-title">
+                {% if not isAnalytics %}<a class="rh-back" href="{{ back_url }}" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>{% endif %}
+                <h1>{{ title }}</h1>
+            </div>
+            {% if not isAnalytics %}<div class="rh-sub"><p class="rh-org">{{ place.name }}{% if place.city_ref.name %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p></div>{% endif %}
+        </div>
+        <div class="crm-head-actions">
+            {% if isAnalytics %}{% include 'partials/clients/client_portal_tabs.html' %}{% endif %}
+            {% if report.suggestions %}<a class="crm-btn" href="{% url 'analytics_report_to_xls' place.id %}"><i class="bi bi-file-earmark-excel"></i>Excel</a>{% endif %}
+        </div>
+    </header>
+
+    {% if not report.total_orders %}
+    <div class="oc-empty">
+        <i class="bi bi-graph-up" aria-hidden="true"></i>
+        {% if place %}
+        <p>Передзамовлень ще немає. Аналітика зʼявиться після першого.</p>
+        {% if isAnalytics %}<a href="{% url 'home' %}" class="crm-btn">До товарів</a>{% endif %}
+        {% else %}
+        <p>За вашим обліковим записом не закріплено організацію. Зверніться до свого менеджера.</p>
+        {% endif %}
+    </div>
+    {% else %}
+    <dl class="crm-card ss-kpis cp-kpis">
+        <div class="ss-kpi"><dt>Усього передзамовлень</dt><dd>{{ report.total_orders }}</dd></div>
+        <div class="ss-kpi"><dt>Останнє передзамовлення</dt><dd>{{ report.last_order_date|date:"d.m.Y" }}</dd></div>
+        <div class="ss-kpi"><dt>Середній проміжок</dt><dd>{% if report.order_frequency is not None %}{{ report.order_frequency|floatformat }} дн.{% else %}—{% endif %}</dd></div>
+        <div class="ss-kpi{% if is_overdue %} cp-overdue{% endif %}"><dt>Наступне очікується</dt><dd>{{ report.next_predicted_order|date:"d.m.Y"|default:"—" }}</dd>
+            {% if is_overdue %}<small>дата вже минула</small>{% elif not report.next_predicted_order %}<small>замало передзамовлень для прогнозу</small>{% endif %}</div>
+    </dl>
+
+    <div class="cp-bar">
+        <h2>Рекомендовані товари <span>{{ report.suggestions|length }}</span></h2>
+        <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук товару</span><input type="search" id="cp-search" placeholder="Назва, REF, SMN або категорія" autocomplete="off"></label>
+    </div>
+    <p class="cp-hint">Рекомендована кількість — за трьома останніми передзамовленнями товару з поправкою на середню за весь час. Вище в списку ті, що замовляють більше й частіше.</p>
+
+    <div class="home-table-wrap">
+        <table class="table centred table-sm align-middle home-stock cp-table cp-table--stats">
+            <thead>
+                <tr>
+                    <th scope="col" class="textAlignLeft col-name">Назва товару</th>
+                    <th scope="col">Пакування / Тести</th>
+                    <th scope="col">Категорія</th>
+                    <th scope="col">Востаннє</th>
+                    <th scope="col">Разів</th>
+                    <th scope="col">Усього, шт.</th>
+                    <th scope="col">У середньому</th>
+                    <th scope="col">Мін.–макс.</th>
+                    {% if not isAnalytics %}<th scope="col">Впевненість</th>{% endif %}
+                    <th scope="col">Рекомендовано</th>
+                    <th scope="col" class="cp-cart">У кошик</th>
+                </tr>
+            </thead>
+            <tbody id="cp-rows">
+                {% for item in report.suggestions %}
+                <tr data-find="{{ item.product.name }} {{ item.product.ref|default_if_none:'' }} {{ item.product.SMN_code|default_if_none:'' }} {{ item.product.category.name|default_if_none:'' }}">
+                    <th scope="row" class="text-start col-name"><span class="home-name">{{ item.product.name }}</span></th>
+                    <td>{{ item.product.package_and_tests|default_if_none:'' }}</td>
+                    <td>{{ item.product.category.name|default_if_none:'' }}</td>
+                    <td data-label="Востаннє">{{ item.last_order_date|date:"d.m.Y" }}</td>
+                    <td data-label="Разів">{{ item.total_orders }}</td>
+                    <td data-label="Усього">{{ item.total_quantity }}</td>
+                    <td data-label="У середньому">{{ item.avg_quantity|floatformat }}</td>
+                    <td data-label="Мін.–макс.">{{ item.min_quantity }}{% if item.min_quantity != item.max_quantity %}–{{ item.max_quantity }}{% endif %}</td>
+                    {% if not isAnalytics %}<td data-label="Впевненість">{{ item.confidence|multiply:100|floatformat:0 }}%</td>{% endif %}
+                    <td class="cp-main" data-label="Рекомендовано"><b>{{ item.suggested_quantity|floatformat:0 }}</b></td>
+                    <td class="cp-cart"><span class="home-table-precart">{% include 'partials/cart/add_precart_button_general.html' with el=item.product place_id=place.id %}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="cp-none" id="cp-none"{% if report.suggestions %} hidden{% endif %}>{% if report.suggestions %}Нічого не знайдено{% else %}Недостатньо даних для рекомендацій{% endif %}</p>
+    {% endif %}
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/client-portal.js' %}"></script>{% endblock %}

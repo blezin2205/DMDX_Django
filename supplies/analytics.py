@@ -63,137 +63,65 @@ class PreorderAnalytics:
         predicted_date = last_order.dateCreated + timedelta(days=avg_interval)
         return predicted_date
         
-    def calculate_product_score(self, pattern):
-        """Розраховує оцінку для товару на основі загальної кількості та частоти замовлень"""
+    @staticmethod
+    def calculate_product_score(pattern, max_quantity, max_orders):
+        """Оцінка товару (0–1): загальна кількість, частота, стабільність і давність замовлень."""
         if not pattern['total_orders']:
             return 0
-            
-        # Фактор 1: Загальна кількість замовлених одиниць (0-1)
-        # Нормалізуємо відносно максимальної кількості
-        max_quantity = SupplyInPreorder.objects.filter(
-            supply_for_order__in=self.preorders,
-            generalSupply__isnull=False
-        ).values('generalSupply').annotate(
-            total=Sum('count_in_order')
-        ).aggregate(max_total=Max('total'))['max_total'] or 1
-        
+
+        # кількість і частота — відносно найбільших серед товарів цієї організації
         quantity_score = min(pattern['total_quantity'] / max_quantity, 1.0)
-        
-        # Фактор 2: Частота замовлень (0-1)
-        # Нормалізуємо відносно максимальної кількості замовлень
-        max_orders = SupplyInPreorder.objects.filter(
-            supply_for_order__in=self.preorders,
-            generalSupply__isnull=False
-        ).values('generalSupply').annotate(
-            count=Count('id')
-        ).aggregate(max_count=Max('count'))['max_count'] or 1
-        
         frequency_score = min(pattern['total_orders'] / max_orders, 1.0)
-        
-        # Фактор 3: Стабільність кількості (0-1)
-        # Розраховуємо на основі відношення середньої кількості до загальної
         if pattern['total_quantity'] > 0:
             stability_score = min(pattern['avg_quantity'] / (pattern['total_quantity'] / pattern['total_orders']), 1.0)
         else:
             stability_score = 0
-            
-        # Фактор 4: Час з останнього замовлення (0-1)
+        # давність спадає до нуля протягом року
         days_since_last = (timezone.now().date() - pattern['last_order_date']).days
-        recency_score = max(0, 1 - (days_since_last / 365))  # Зменшується протягом року
-        
-        # Комбінуємо фактори
-        weights = {
-            'quantity': 0.4,    # Вага загальної кількості
-            'frequency': 0.3,   # Вага частоти замовлень
-            'stability': 0.2,   # Вага стабільності
-            'recency': 0.1      # Вага актуальності
-        }
-        
-        total_score = (
-            quantity_score * weights['quantity'] +
-            frequency_score * weights['frequency'] +
-            stability_score * weights['stability'] +
-            recency_score * weights['recency']
-        )
-        
-        return total_score
-        
-    def calculate_suggested_quantity(self, pattern):
-        """Розраховує рекомендовану кількість для товару"""
+        recency_score = max(0, 1 - (days_since_last / 365))
+
+        return quantity_score * 0.4 + frequency_score * 0.3 + stability_score * 0.2 + recency_score * 0.1
+
+    @staticmethod
+    def calculate_suggested_quantity(pattern, recent_counts):
+        """70% — середнє трьох останніх передзамовлень товару, 30% — загальне середнє."""
         if pattern['total_orders'] < 2:
             return pattern['avg_quantity']
-            
-        # Отримуємо останні 3 замовлення
-        recent_orders = SupplyInPreorder.objects.filter(
-            supply_for_order__in=self.preorders,
-            generalSupply_id=pattern['generalSupply']
-        ).order_by('-supply_for_order__dateCreated')[:3]
-        
-        if recent_orders.exists():
-            # Розраховуємо середню кількість з останніх замовлень
-            recent_avg = recent_orders.aggregate(avg=Avg('count_in_order'))['avg']
-            
-            # Використовуємо 70% від середньої кількості останніх замовлень
-            # та 30% від загальної середньої
-            suggested = (recent_avg * 0.7) + (pattern['avg_quantity'] * 0.3)
-        else:
-            # Якщо немає останніх замовлень, використовуємо загальну середню
-            suggested = pattern['avg_quantity']
-            
-        # Округляємо до цілого числа
-        suggested = round(suggested)
-        
-        # Перевіряємо, чи не перевищує максимальну кількість
-        if suggested > pattern['max_quantity']:
-            suggested = pattern['max_quantity']
-            
-        # Перевіряємо, чи не менша за мінімальну кількість
-        if suggested < pattern['min_quantity']:
-            suggested = pattern['min_quantity']
-            
-        return suggested
-        
-    def generate_suggestions(self):
-        """Генерує пропозиції для наступного передзамовлення"""
-        suggestions = []
-        
-        # Отримуємо патерни замовлень
-        patterns = self.analyze_product_patterns()
-        
-        # Аналізуємо кожен товар
-        for pattern in patterns:
-            try:
-                general_supply = GeneralSupply.objects.get(id=pattern['generalSupply'])
-                
-                # Розраховуємо оцінку товару
-                score = self.calculate_product_score(pattern)
-                
-                # Додаємо до пропозицій, якщо оцінка достатньо висока
-                if score > 0.2:  # Зменшуємо поріг для включення більшої кількості товарів
-                    suggested_quantity = self.calculate_suggested_quantity(pattern)
-                    
-                    suggestion = {
-                        'product': general_supply,
-                        'suggested_quantity': suggested_quantity,
-                        'confidence': score,
-                        'total_orders': pattern['total_orders'],
-                        'total_quantity': pattern['total_quantity'],
-                        'avg_quantity': pattern['avg_quantity'],
-                        'max_quantity': pattern['max_quantity'],
-                        'min_quantity': pattern['min_quantity'],
-                        'last_order_date': pattern['last_order_date']
-                    }
-                    suggestions.append(suggestion)
-                    
-            except GeneralSupply.DoesNotExist:
-                continue
-                
-        # Сортуємо пропозиції за впевненістю
-        suggestions.sort(key=lambda x: x['confidence'], reverse=True)
+        recent_avg = sum(recent_counts) / len(recent_counts)
+        suggested = round((recent_avg * 0.7) + (pattern['avg_quantity'] * 0.3))
+        return max(min(suggested, pattern['max_quantity']), pattern['min_quantity'])
 
-        
+    def generate_suggestions(self):
+        """Товари для наступного передзамовлення, від найімовірніших."""
+        patterns = [p for p in self.analyze_product_patterns() if p['total_quantity'] is not None]
+        if not patterns:
+            return []
+        products = GeneralSupply.objects.select_related('category').in_bulk([p['generalSupply'] for p in patterns])
+        recent = {}
+        for supply_id, count in SupplyInPreorder.objects.filter(
+            supply_for_order__in=self.preorders, generalSupply__isnull=False, count_in_order__isnull=False,
+        ).order_by('-supply_for_order__dateCreated', '-id').values_list('generalSupply', 'count_in_order'):
+            counts = recent.setdefault(supply_id, [])
+            if len(counts) < 3:
+                counts.append(count)
+        max_quantity = max(p['total_quantity'] for p in patterns) or 1
+        max_orders = max(p['total_orders'] for p in patterns) or 1
+
+        suggestions = []
+        for pattern in patterns:
+            score = self.calculate_product_score(pattern, max_quantity, max_orders)
+            if score <= 0.2:
+                continue
+            suggestions.append({
+                'product': products[pattern['generalSupply']],
+                'suggested_quantity': self.calculate_suggested_quantity(pattern, recent[pattern['generalSupply']]),
+                'confidence': score,
+                **{key: pattern[key] for key in (
+                    'total_orders', 'total_quantity', 'avg_quantity', 'max_quantity', 'min_quantity', 'last_order_date')},
+            })
+        suggestions.sort(key=lambda item: item['confidence'], reverse=True)
         return suggestions
-        
+
     def get_analytics_report(self):
         """Генерує повний звіт аналітики"""
         return {

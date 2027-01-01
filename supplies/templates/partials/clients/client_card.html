@@ -1,158 +1,61 @@
-{% load bootstrap %}
-{% load static %}
-{% load crispy_forms_filters %}
-{% load myapp_extras %}
-
-<div class="col">
-    <div class="card client-card shadow-sm hover-shadow-md transition-all" data-client-id="{{ client.id }}" style="border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; overflow: visible;">
-        <div class="card-content">
-            <div class="card-header position-relative p-3 border-0 {% if client.isPrivatePlace %} bg-warning bg-opacity-10 {% else %} bg-primary bg-opacity-10 {% endif %} rounded-top">
-                <div class="d-flex flex-column">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="text-muted small">{{client.city_ref.name}}</span>
-                        {% if client.card_preorder_count > 0 %}
-                        <div class="action-buttons">
-                            <a href="{% url 'analytics_report' client.id %}" style="background: #5bc0de" class="btn btn-sm btn-outline-dark text-white" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Аналітика передзамовлень">
-                                <i class="bi bi-cart-plus text-white"></i>
-                            </a>
-                            <a href="{% url 'preorder_items_table' client.id %}" style="background: #5b62de" class="btn btn-sm btn-outline-dark text-white" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Статистика замовлених товарів">
-                                <i class="bi bi-table"></i>
-                            </a>
-                        </div>
-                        {% endif %}
-                    </div>
-                   
-                    <h5 class="client-name mb-2">{{client.name}}</h5>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <span class="badge client_card_header_badge {% if client.isPrivatePlace %} bg-warning {% else %} bg-primary {% endif %}">
-                                {% if client.isPrivatePlace %}Приватні{% else %}Державні{% endif %}
-                            </span>
-                            {% if not client.isDocumentsRequired %}
-                                <span class="badge client_card_header_badge bg-secondary" title="Замовлення без документів">
-                                    <i class="bi bi-file-earmark me-1" aria-hidden="true"></i>
-                                    Замовлення без документів
-                                </span>
-                            {% endif %}
-                        </div>
-                        <div class="action-buttons">
-                            <button class="btn btn-sm btn-outline-primary add-worker-for-client-btn" data-client-id="{{ client.id }}" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Додати нового працівника"> <i class="bi bi-person-plus"></i></button>
-                            
-                            <a href="{% url 'addNewDeviceForClient' client.id %}" class="btn btn-sm btn-outline-primary mx-1" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Додати прилад">
-                                <i class="bi bi-device-ssd"></i>
-                            </a>
-                            <a href="{% url 'create_note_for_client' client.id %}" class="btn btn-sm btn-outline-primary me-1" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Додати сервісну замітку">
-                                <i class="bi bi-journal-text"></i>
-                            </a>
-                            <a href="{% url 'editClientInfo' client.id %}" class="btn btn-sm btn-outline-primary" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Редагувати">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card-body py-3">
-                <div class="vstack gap-2">
-                    {% if client.address %}
-                    <div class="client-info">
-                        <i class="bi bi-geo-alt me-2"></i>
-                        <a href="https://www.google.com/maps/search/?api=1&query={{ client.address|urlencode }}" 
-                           class="text-decoration-none" 
-                           target="_blank" 
-                           rel="noopener noreferrer">
-                            {{ client.address }}
-                        </a>
-                    </div>
-                    {% endif %}
-
-                    {% if client.link %}
-                    <div class="client-info">
-                        <i class="bi bi-link-45deg me-2"></i>
-                        <a href="{{ client.link }}" class="text-decoration-none">{{ client.link }}</a>
-                    </div>
-                    {% endif %}
-                </div>
-
-                {% if client.card_workers_count > 0 %}
-                <div class="mt-3">
-                    <h6 class="mb-2"><i class="bi bi-people me-2"></i>Контакти:</h6>
-                    <div class="contact-list">
-                        {% for worker in client.workers.all %}
-                        <div class="contact-item">
-                            <div class="d-flex align-items-center">
-                                <button class="btn btn-sm btn-outline-secondary me-2 edit-worker-btn" data-worker-id="{{ worker.id }}" role="button" title="Редагувати"><i class="bi bi-pencil"></i></button>
-                              
-                                <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center">
-                                        {% if client.worker_NP == worker %}
-                                        <img style="height: 20px; width: 20px" src="{% static 'images/np_logo.png' %}" class="me-2">
-                                        {% endif %}
-                                        <span class="fw-medium">{{ worker.secondName }} {{ worker.name }}{% if worker.middleName %} {{ worker.middleName }}{% endif %}</span>
-                                        {% if worker.position %}
-                                        <span class="text-muted ms-2">{{ worker.position }}</span>
-                                        {% endif %}
-                                    </div>
-                                    <a href="tel:{{ worker.telNumber }}" class="text-decoration-none text-primary">
-                                        <i class="bi bi-telephone me-1"></i>{{ worker.telNumber }}
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-
-            <div class="card-footer bg-light p-0 border-top-light">
-                <div class="row g-2 p-3">
-                    {% if client.card_booked_count > 0 %}
-                    <div class="col-6">
-                        <a href="{% url 'booked_sups_list_for_client' client.id %}" class="btn btn-outline-secondary footer-button w-100">
-                            <i class="bi bi-bookmark me-2"></i>Заброньовані товари
-                            <span class="badge bg-secondary ms-2">{{ client.card_booked_count }}</span>
-                        </a>
-                    </div>
-                    {% endif %}
-
-                    {% if client.card_preorder_count > 0 %}
-                    <div class="col-6">
-                        <a href="{% url 'agreementsForClient' client.id %}" class="btn btn-outline-secondary footer-button w-100">
-                            <i class="bi bi-calendar-check me-2"></i>Передзамовлення
-                            <span class="badge bg-secondary ms-2">{{ client.card_preorder_count }}</span>
-                        </a>
-                    </div>
-                    {% endif %}
-
-                    {% if client.card_order_count > 0 %}
-                    <div class="col-6">
-                        <a href="{% url 'ordersForClient' client.id %}" class="btn btn-outline-secondary footer-button w-100">
-                            <i class="bi bi-cart me-2"></i>Замовлення
-                            <span class="badge bg-secondary ms-2">{{ client.card_order_count }}</span>
-                        </a>
-                    </div>
-                    {% endif %}
-
-                    {% if client.card_servicenote_count > 0 %}
-                    <div class="col-6">
-                        <a href="{% url 'serviceNotesForClient' client.id %}" class="btn btn-outline-secondary footer-button w-100">
-                            <i class="bi bi-journal-text me-2"></i>Сервісні записи
-                            <span class="badge bg-secondary ms-2">{{ client.card_servicenote_count }}</span>
-                        </a>
-                    </div>
-                    {% endif %}
-
-                    {% if client.card_device_count > 0 %}
-                    <div class="col-6">
-                        <a href="{% url 'devicesForClient' client.id %}" class="btn btn-outline-secondary footer-button w-100">
-                            <i class="bi bi-device-ssd me-2"></i>Прилади
-                            <span class="badge bg-secondary ms-2">{{ client.card_device_count }}</span>
-                        </a>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
+{% load myapp_extras %}{% comment %}Картка клієнта. Після збереження контакту сервер повертає її цілком (static/js/clients-list.js).{% endcomment %}
+<article class="cl-card {% if client.isPrivatePlace %}cl-card--private{% endif %}" data-client-id="{{ client.id }}">
+    <div class="cl-head">
+        <div class="cl-title">
+            <h2>{{ client.name }}</h2>
         </div>
+        <a href="{% url 'editClientInfo' client.id %}" class="oc-iconbtn" title="Редагувати клієнта" aria-label="Редагувати клієнта"><i class="bi bi-pencil"></i></a>
     </div>
-</div>
+
+    <div class="oc-badges">
+        {% if client.city_ref.name %}<span class="oc-city">{{ client.city_ref.name }}</span>{% endif %}
+        <span class="oc-chip {% if client.isPrivatePlace %}oc-chip--amber{% else %}oc-chip--accent{% endif %}">{% if client.isPrivatePlace %}Приватна{% else %}Державна{% endif %}</span>
+        {% if not client.isDocumentsRequired %}<span class="oc-chip"><i class="bi bi-file-earmark"></i>Замовлення без документів</span>{% endif %}
+    </div>
+
+    {% if client.address or client.link %}
+    <div class="cl-info">
+        {% if client.address %}<a href="https://www.google.com/maps/search/?api=1&query={{ client.address|urlencode }}" target="_blank" rel="noopener noreferrer" title="Відкрити на карті"><i class="bi bi-geo-alt"></i><span>{{ client.address }}</span></a>{% endif %}
+        {% if client.link %}<a href="{{ client.link }}" target="_blank" rel="noopener noreferrer" title="{{ client.link }}"><i class="bi bi-link-45deg"></i><span>{{ client.link }}</span></a>{% endif %}
+    </div>
+    {% endif %}
+
+    {% with workers=client.workers.all %}
+    {% if workers %}
+    <ul class="cl-contacts">
+        {% for worker in workers|slice:":3" %}{% include 'partials/clients/_client_contact.html' %}{% endfor %}
+    </ul>
+    {% if workers|length > 3 %}
+    <details class="cl-more">
+        <summary>Ще контакти: {{ workers|slice:"3:"|length }}</summary>
+        <ul class="cl-contacts">
+            {% for worker in workers|slice:"3:" %}{% include 'partials/clients/_client_contact.html' %}{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+    {% endif %}
+    {% endwith %}
+
+    <div class="cl-links">
+        {% if client.card_order_count > 0 %}<a class="cl-link" href="{% url 'ordersForClient' client.id %}"><i class="bi bi-cart"></i>Замовлення<b>{{ client.card_order_count }}</b></a>{% endif %}
+        {% if client.card_preorder_count > 0 %}<a class="cl-link" href="{% url 'agreementsForClient' client.id %}"><i class="bi bi-calendar-check"></i>Передзамовлення<b>{{ client.card_preorder_count }}</b></a>{% endif %}
+        {% if client.card_booked_count > 0 %}<a class="cl-link" href="{% url 'booked_sups_list_for_client' client.id %}"><i class="bi bi-bookmark"></i>Заброньовано<b>{{ client.card_booked_count }}</b></a>{% endif %}
+        {% if client.card_device_count > 0 %}<a class="cl-link" href="{% url 'devicesForClient' client.id %}"><i class="bi bi-device-ssd"></i>Прилади<b>{{ client.card_device_count }}</b></a>{% endif %}
+        {% if client.card_servicenote_count > 0 %}<a class="cl-link" href="{% url 'serviceNotesForClient' client.id %}"><i class="bi bi-journal-text"></i>Сервісні записи<b>{{ client.card_servicenote_count }}</b></a>{% endif %}
+    </div>
+
+    <div class="cl-foot">
+        <span class="cl-foot-label">Додати</span>
+        <button type="button" class="cl-add" data-client-modal="{% url 'newWorkerForPlace' client.id %}"><i class="bi bi-person-plus"></i>Контакт</button>
+        <a class="cl-add" href="{% url 'addNewDeviceForClient' client.id %}" data-client-modal="{% url 'addNewDeviceForClient' client.id %}?modal=1"><i class="bi bi-device-ssd"></i>Прилад</a>
+        {% if request.user|has_group:"admin" or request.user|has_group:"engineer" %}
+        <a class="cl-add" href="{% url 'create_note_for_client' client.id %}" data-client-modal="{% url 'create_note_for_client' client.id %}?modal=1"><i class="bi bi-journal-plus"></i>Замітку</a>
+        {% endif %}
+        {% if client.card_preorder_count > 0 %}
+        <span class="cl-foot-end">
+            <a href="{% url 'analytics_report' client.id %}" class="oc-iconbtn" title="Аналітика передзамовлень" aria-label="Аналітика передзамовлень"><i class="bi bi-graph-up"></i></a>
+            <a href="{% url 'preorder_items_table' client.id %}" class="oc-iconbtn" title="Статистика замовлених товарів" aria-label="Статистика замовлених товарів"><i class="bi bi-table"></i></a>
+        </span>
+        {% endif %}
+    </div>
+</article>

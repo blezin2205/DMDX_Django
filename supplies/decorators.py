@@ -28,8 +28,7 @@ def allowed_users(allowed_roles=[]):
                         name = name_in
                 if name is not None:
                     return view_func(request, *args, **kwargs)
-                else:
-                    return HttpResponse('<h1>Ви не можете переглянути цю сторінку</h1>')
+            return HttpResponse('<h1>Ви не можете переглянути цю сторінку</h1>')
 
         return wrapper_func
     return decorator

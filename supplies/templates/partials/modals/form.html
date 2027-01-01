@@ -1,0 +1,21 @@
+{% comment %}Вікно з формою. Відкриває openFormModal() зі static/js/modal.js, вигляд — modals.css.
+Потрібні form, modal_title, subtitle; необовʼязково delete_confirm (кнопка «Видалити») і np_choice (збереження контакту в Новій Пошті).
+«Зберегти» в розмітці перша, щоб Enter у полі зберігав, а не видаляв.{% endcomment %}
+<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">{{ modal_title }}</h5><p>{{ subtitle }}</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+<div class="modal-body md-form">
+    {% for error in form.non_field_errors %}<p class="md-error" role="alert">{{ error }}</p>{% endfor %}
+    {% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}{% include 'partials/common/_field.html' %}{% endif %}{% endfor %}
+    {% if np_choice %}
+    <fieldset class="md-np"><legend>Нова Пошта</legend>
+        <label class="ex-check"><input type="radio" name="flexRadioDefault" value=""{% if not np_target %} checked{% endif %}><span>{% if np_linked %}Лишити як є: {{ np_linked }}{% else %}Не зберігати в Новій Пошті{% endif %}</span></label>
+        {% if np_org %}<label class="ex-check"><input type="radio" name="flexRadioDefault" value="asOrganization"{% if np_target == 'asOrganization' %} checked{% endif %}><span>Отримувач від організації</span></label>{% endif %}
+        <label class="ex-check"><input type="radio" name="flexRadioDefault" value="asPrivateUser"{% if np_target == 'asPrivateUser' %} checked{% endif %}><span>Отримувач як приватна особа</span></label>
+        <small>Отримувачем накладної може бути лише контакт, збережений у Новій Пошті.</small>
+    </fieldset>
+    {% endif %}
+</div>
+<div class="modal-footer">
+    <button type="submit" class="crm-btn go-primary" name="save"><i class="bi bi-check-lg"></i>Зберегти</button>
+    <button type="button" class="crm-btn" data-bs-dismiss="modal">Скасувати</button>
+    {% if delete_confirm %}<button type="submit" class="crm-btn md-delete" name="delete" formnovalidate data-confirm="{{ delete_confirm }}"><i class="bi bi-trash"></i>Видалити</button>{% endif %}
+</div>

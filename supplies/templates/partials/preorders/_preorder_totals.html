@@ -1,0 +1,7 @@
+<span id="preorder-totals" class="pp-totals"{% if oob_swap %} hx-swap-oob="outerHTML"{% endif %}>
+    <span class="rh-fact"><span>Замовлено</span><b>{{ ordered }}</b></span>
+    {% if order.isComplete %}
+    <span class="rh-fact"><span>Поставлено</span><b>{{ delivered }}</b></span>
+    <span class="rh-fact"><span>Борг</span><b{% if debt %} class="pp-debt"{% endif %}>{{ debt }}</b></span>
+    {% endif %}
+</span>

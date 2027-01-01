@@ -1,9 +1,19 @@
 import datetime
 from django.shortcuts import render, get_object_or_404, redirect
-from django.views.decorators.http import require_POST
-from django.http import HttpResponseRedirect, HttpResponse, HttpResponseForbidden
+from django.views.decorators.http import require_POST, require_http_methods
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponseRedirect, HttpResponse, HttpResponseForbidden
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from .decorators import unauthenticated_user, allowed_users
+from .access import client_sees_only_own, team_only, visible_to
+from .np_waybills import delete_waybill, unsent_waybills
+from .np_address import address_from_post, np_call
+from .cart_checkout import (
+    book_order_cart, checkout_order_cart, checkout_preorder_cart, find_place, open_preorders,
+    order_cart_rows, order_targets, preorder_cart_rows,
+)
+from .generate_order import ORDER_COMMENT_MAX, GenerateOrderError, build_rows, create_booking, create_order
 from .models import *
 from .serializers import *
 from datetime import date
@@ -32,11 +42,11 @@ from django.core.files.base import ContentFile
 from django.template.loader import render_to_string
 from django.db import transaction
 from .analytics import PreorderAnalytics, build_orders_analytics, build_preorders_analytics, build_supply_statistics, build_clients_info_analytics, bulk_predict_next_order_dates
-from .query_utils import related_count_subquery, devices_list_queryset, servicenotes_list_queryset, places_for_filter_queryset, place_choice_label
+from .query_utils import related_count_subquery, devices_list_queryset, servicenotes_list_queryset, places_for_filter_queryset, place_choice_label, orders_with_unsent_np_document, uk_sort_key
 from .topbar_cart_counts import topbar_cart_count_context
 from .home_table_display import HOME_TABLE_DISPLAY_JS_TO_MODEL, home_table_display_settings_for_user
-from django.utils import timezone
-from urllib.parse import urlparse
+from django.utils import timezone, translation
+from urllib.parse import urlencode, urlparse
 from .excel_sheets.excel_views import (
     _group_order_supplies_for_display,
     export_child_supplies_xlsx,
@@ -85,65 +95,41 @@ def app_settings_toggle(request):
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
 def app_settings(request):
-    app_settings_obj = request.user.get_app_settings()
-    form = AppSettingsForm(instance=app_settings_obj)
+    return render(request, 'supplies/settings/app_settings.html', {
+        'form': AppSettingsForm(instance=request.user.get_app_settings()),
+        'title': 'Налаштування',
+        'sender_places_count': request.user.sender_np_places.count(),
+    })
 
-    return render(
-        request,
-        'supplies/settings/app_settings.html',
-        {
-            'form': form,
-            'title': 'Налаштування застосунку',
-            'title_icon': 'bi-sliders',
-            'subtitle': 'Тумблери зберігаються автоматично при зміні. Push-налаштування — у мобільному додатку.',
-        },
-    )
-
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin'])
-def np_info_sync_ref_post_request(request):
-    np_ref = request.POST.get('np_ref')
-    print(np_ref)
-    button = '<button class="btn btn-sm btn-success ms-2"><i class="bi bi-check-square"></i></button>'
-    return HttpResponse(button)
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
 def np_info_table_sync_for_user(request):
+    """Від чийого імені користувач створює накладні: контактна особа відправника в НП."""
     user = request.user
+    contacts, error = np_call('Counterparty', 'getCounterpartyContactPersons', {'Ref': settings.NOVA_POSHTA_SENDER_DMDX_REF})
+    for contact in contacts:
+        contact['name'] = ' '.join(filter(None, (contact.get(key) for key in ('LastName', 'FirstName', 'MiddleName'))))
 
     if request.method == 'POST':
-        np_ref = request.POST.get('np_ref')
-        user.np_contact_sender_ref = np_ref
-        user.save(update_fields=['np_contact_sender_ref'])
-        messages.success(request, 'REF контактної особи збережено.')
+        chosen = next((contact for contact in contacts if contact.get('Ref') == request.POST.get('np_ref')), None)
+        if chosen:
+            user.np_contact_sender_ref = chosen['Ref']
+            user.save(update_fields=['np_contact_sender_ref'])
+            messages.success(request, f'Контактну особу збережено: {chosen["name"]}.')
+        elif not error:
+            messages.error(request, 'Такої контактної особи в Новій Пошті вже немає. Виберіть зі списку.')
+        else:
+            messages.error(request, 'Вибір не збережено.')
 
-    current_ref = user.np_contact_sender_ref
-    param = {'apiKey': settings.NOVA_POSHTA_API_KEY,
-             'modelName': 'Counterparty',
-             'calledMethod': 'getCounterpartyContactPersons',
-             'methodProperties': {'Ref': settings.NOVA_POSHTA_SENDER_DMDX_REF}}
+    known = any(contact.get('Ref') == user.np_contact_sender_ref for contact in contacts)
+    return render(request, 'supplies/nova_poshta/np_info_table_sync_for_user.html', {
+        'title': 'Контактна особа відправника',
+        'contacts': contacts, 'np_error': error,
+        'current_ref': user.np_contact_sender_ref,
+        'current_lost': bool(contacts and user.np_contact_sender_ref and not known),
+    })
 
-    try:
-        response = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(param), timeout=30)
-        payload = response.json()
-    except (requests.RequestException, ValueError):
-        payload = {}
-
-    rows = payload.get('data') if isinstance(payload, dict) else None
-    counterparty_rows = rows if isinstance(rows, list) else []
-
-    return render(
-        request,
-        'supplies/nova_poshta/np_info_table_sync_for_user.html',
-        {
-            'data': counterparty_rows,
-            'current_ref': current_ref,
-            'title': 'Контакти відправника (Нова Пошта)',
-            'title_icon': 'bi-person-badge',
-            'subtitle': 'Оберіть REF контактної особи; він синхронізується з вашим профілем для відправлень.',
-        },
-    )
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
@@ -190,6 +176,7 @@ def countCartItemsHelper(request):
     return topbar_cart_count_context(request)['cartCountData']
 
 @login_required(login_url='login')
+@client_sees_only_own(Device, 'device_id')
 def full_image_view_for_device_image(request, device_id):
     device = get_object_or_404(Device, id=device_id)
     return render(request, 'supplies/devices/full_image_view_for_device_image.html', {'device': device})
@@ -219,41 +206,19 @@ def deleteSupply(request, suppId):
     return HttpResponseRedirect(next)
 
 
-def delete_np_parsel_document(status_parsel):
-    """Видалити накладну НП через API та прибрати локальні записи (status + detail info)."""
-    np_document = NPDeliveryCreatedDetailInfo.objects.get(document_id=status_parsel.docNumber)
-    params = {
-        "apiKey": settings.NOVA_POSHTA_API_KEY,
-        "modelName": "InternetDocument",
-        "calledMethod": "delete",
-        "methodProperties": {
-            "DocumentRefs": np_document.ref
-        }
-    }
-    response_data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-    status_parsel.delete()
-    np_document.delete()
-    return response_data
+@team_only
+@require_POST
+def delete_order_waybill(request, waybill_id):
+    """Видалити одну накладну НП замовлення."""
+    document = NPDeliveryCreatedDetailInfo.objects.select_related('userCreated').filter(pk=waybill_id).first()
+    error = delete_waybill(document) if document else ''   # уже видалено — мета досягнута
+    if error:
+        return JsonResponse({'error': f'Накладну №{document.document_id} не видалено. {error}'}, status=409)
+    return JsonResponse({'success': True})
 
 
 @login_required(login_url='login')
-def deleteSupplyInOrderNPDocumentButton(request):
-    data = json.loads(request.body)
-    prodId = data['productId']
-    action = data['action']
-    print(action)
-
-    if action == 'delete':
-        status_parsel = StatusNPParselFromDoucmentID.objects.get(pk=prodId)
-        response_data = delete_np_parsel_document(status_parsel)
-        print(response_data)
-        print("NP DOCUMENT ACTION TO DELETE")
-        print(prodId)
-
-    return JsonResponse('Item was added', safe=False)
-
-
-@login_required(login_url='login')
+@client_sees_only_own(SupplyInOrder, 'del_sup_id')
 def deleteSupplyInOrder(request):
     prodId = request.POST.get('del_sup_id')
     suppInOrder = SupplyInOrder.objects.get(id=prodId)
@@ -294,13 +259,12 @@ def add_preorder_general_to_preorder(request, prodId):
     user = request.user
     suggested_quantity = request.POST.get('suggested_quantity')  # Fixed parameter name
     place_id = request.POST.get('place_id')
-    general_supply = GeneralSupply.objects.get(id=prodId)
+    general_supply = get_object_or_404(GeneralSupply, id=prodId)
     quantity = suggested_quantity if suggested_quantity else 1
     place = None
-    print('PLACE ID = ', place_id)
     if place_id:
-       print('PLACE ID 1 = ', place_id)
-       place = Place.objects.get(id=place_id)
+       # клієнт — лише для своєї організації
+       place = get_object_or_404(visible_to(user, Place.objects.all()), id=place_id)
        preorderInCart = PreorderInCart.objects.filter(userCreated=user, isComplete=False).first()
        if preorderInCart:
           if preorderInCart.place:
@@ -459,6 +423,7 @@ def updatePreCartItemCount(request):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(SupplyInOrder, 'del_sup_id')
 def update_order_count(request):
     prodId = request.POST.get('del_sup_id')
     action = request.POST.get('action')
@@ -522,75 +487,64 @@ def orderTypeDescriptionField(request):
     return render(request, 'partials/orders/orderTypeDescriptionField.html', {'isAgreement': isAgreement})
 
 @login_required(login_url='login')
-def add_to_exist_order_from_cart(request):
-    orderType = request.POST.get('orderType')
-    isAdd_to_exist_order = orderType == 'add_to_Exist_order'
-    print("orderType", orderType)
-    orders = []
-    if isAdd_to_exist_order:
-        place_id = request.POST.get('place_id')
-        print("PLACE ID = ", place_id)
-        place = Place.objects.get(pk=place_id)
-        orders = place.order_set.filter(isComplete=False)
-    return render(request, 'partials/cart/add_to_exist_order_from_cart.html', {'isAdd_to_exist_order': isAdd_to_exist_order, 'orders': orders})
-
-
-@login_required(login_url='login')
 def orderTypeDescriptionField_for_client(request):
     orderType = request.POST.get('orderType')
     place_id_Selected = request.POST.get('place_id')
     isAddedToExistPreorder = orderType == 'add_to_Exist_preorder'
     print("orderType", orderType)
-    preorders = PreOrder.objects.filter(place_id=place_id_Selected).filter(Q(state_of_delivery='awaiting_from_customer') | Q(state_of_delivery='accepted_by_customer')).order_by('-id')
+    preorders = visible_to(request.user, PreOrder.objects.filter(place_id=place_id_Selected)).filter(Q(state_of_delivery='awaiting_from_customer') | Q(state_of_delivery='accepted_by_customer')).order_by('-id')
 
     return render(request, 'partials/orders/orderTypeDescriptionField_for_client.html', {'isAddedToExistPreorder': isAddedToExistPreorder, 'preorders': preorders})
 
 
 
 @login_required(login_url='login')
-def updateCartItem(request):
-    data = json.loads(request.body)
-    prodId = data['productId']
-    action = data['action']
-    next_url = data.get('next') or '/'
-
-    print('Action', action)
-    print('id', prodId)
+@require_http_methods(['POST'])
+def cart_line(request, kind, item_id):
+    """Кількість рядка кошика (count) або його видалення (без count). Порожній кошик видаляється."""
     user = request.user
-    isLastItemInCart = False
+    if kind == 'order':
+        if not user.groups.filter(name__in=['admin', 'empl']).exists():
+            raise Http404
+        items = SupplyInOrderInCart.objects.all()
+    elif kind == 'preorder':
+        items = SupplyInPreorderInCart.objects.filter(supply_for_order__userCreated=user)
+    else:
+        items = BookedSupplyInOrderInCart.objects.filter(
+            supply_for_order__in=visible_to(user, BookedOrderInCart.objects.all()))
+    item = get_object_or_404(items.select_related('supply_for_order'), pk=item_id)
+    cart = item.supply_for_order
+    count = request.POST.get('count')
+    if count is None:
+        item.delete()
+        empty = not items.filter(supply_for_order=cart).exists()
+        if empty:
+            cart.delete()
+        return JsonResponse({'empty': empty})
+    if not count.isdecimal() or not 0 < int(count) <= 1_000_000:
+        return JsonResponse({'error': 'Вкажіть кількість більше нуля'}, status=400)
+    item.count_in_order = int(count)
+    item.save(update_fields=['count_in_order'])
+    return JsonResponse({'empty': False})
 
-    if action == 'delete-precart':
-        order = PreorderInCart.objects.get(userCreated=user, isComplete=False)
-        suppInCart = SupplyInPreorderInCart.objects.get(id=prodId, supply_for_order=order)
-        suppInCart.delete()
-        isLastItemInCart = SupplyInPreorderInCart.objects.filter(supply_for_order=order).count() == 0
-        if isLastItemInCart:
-            order.delete()
-    elif action == 'delete':
-        order = OrderInCart.objects.first()
-        suppInCart = SupplyInOrderInCart.objects.get(id=prodId, supply_for_order=order)
-        suppInCart.delete()
-        isLastItemInCart = SupplyInOrderInCart.objects.count() == 0
-        if isLastItemInCart:
-            order.delete()
-
-    return JsonResponse({'isLastItemInCart': isLastItemInCart, 'redirectUrl': next_url}, safe=False)
-
-@login_required(login_url='login')
+@team_only
+@translation.override('uk')
 def registerPage(request):
+    """Акаунт клієнта створює лише працівник: форма дає доступ до будь-якої організації."""
     form = CreateUserForm()
     if request.method == 'POST':
         form = CreateUserForm(request.POST)
         if form.is_valid():
-            user = form.save(commit=False)
-            user.save()
-            # Apply pending relations (places, categories, and client group)
-            form.apply_pending_relations(user)
-            messages.success(request, 'Акаунт клієнта створено')
+            with transaction.atomic():
+                user = form.save(commit=False)
+                user.save()
+                # Apply pending relations (places, categories, and client group)
+                form.apply_pending_relations(user)
+            messages.success(request, f'Акаунт «{user.username}» створено')
             return redirect('auth')
 
     return render(request, 'auth/register.html', {
-        'title': 'Створити новий аккаунт для клієнта',
+        'title': 'Новий акаунт клієнта',
         'form': form})
 
 
@@ -615,6 +569,36 @@ def logoutUser(request):
 from itertools import chain
 from django_user_agents.utils import get_user_agent
 
+def _home_stock_tabs(filter_data, ordering):
+    """Вкладки наявності з кількістю товарів за поточним пошуком і категорією."""
+    choices = SupplyFilter.EXIST_CHOICES
+    base_data = filter_data.copy()
+    base_data.pop('ordering', None)
+    base_data.pop('page', None)
+    lots = Supply.objects.filter(general_supply_id=OuterRef('pk'))
+    today = timezone.now().date()
+    counts = SupplyFilter(base_data, queryset=GeneralSupply.objects.all()).qs.aggregate(
+        total=Count('pk'),
+        exist=Count('pk', filter=Exists(lots)),
+        good=Count('pk', filter=Exists(lots.filter(expiredDate__gte=today))),
+        expired=Count('pk', filter=Exists(lots.filter(expiredDate__lt=today))),
+    )
+    tabs = []
+    for value, label, count, tone in (
+        (choices.В_наявності.value, 'В наявності', counts['exist'], ''),
+        (choices.Тільки_придатні.value, 'Придатні', counts['good'], ''),
+        (choices.Тільки_прострочені.value, 'Прострочені', counts['expired'], 'danger' if counts['expired'] else ''),
+        (choices.Немає_в_наявності.value, 'Немає в наявності', counts['total'] - counts['exist'], ''),
+        ('', 'Всі товари', counts['total'], ''),
+    ):
+        base_data['ordering'] = value
+        tabs.append({
+            'value': value, 'label': label, 'count': count, 'tone': tone,
+            'active': value == ordering, 'query': base_data.urlencode(),
+        })
+    return tabs
+
+
 @login_required(login_url='login')
 def home(request):
     isClient = request.user.isClient() and not request.user.is_staff
@@ -629,15 +613,15 @@ def home(request):
         booked_list_exist = SupplyInBookedOrder.objects.filter(
             supply_for_place__in=user_places
         ).exists()
-        place = user_places.first()
+        place = user_places.order_by('id').first()
         html_page = 'supplies/home/home_for_client.html'
         supplies = (
             GeneralSupply.objects.filter(category_id__in=user_allowed_categories)
             .select_related('category')
             .order_by('name')
         )
-        suppFilter = SupplyFilter(request.GET, queryset=supplies)
-        category = Category.objects.filter(id__in=user_allowed_categories)
+        suppFilter = ClientSupplyFilter(request.GET, queryset=supplies)
+        category = Category.objects.filter(id__in=user_allowed_categories).order_by('name')
         suppFilter.form.fields['category'].queryset = category
 
     else:
@@ -649,17 +633,20 @@ def home(request):
             html_page = 'supplies/home/home_desktop.html'
         filter_get = request.GET.copy()
         if not set(filter_get.keys()) - {'page'}:
-            filter_get['ordering'] = SupplyFilter.EXIST_CHOICES.В_наявності
+            filter_get['ordering'] = SupplyFilter.EXIST_CHOICES.В_наявності.value
+        home_ordering = filter_get.get('ordering', '')
+        if not home_ordering:
+            # django-filter не викликає метод для порожнього значення
+            supplies = supplies.prefetch_related(
+                Prefetch('general', queryset=Supply.objects.order_by('expiredDate', 'id')))
         suppFilter = SupplyFilter(filter_get, queryset=supplies)
+        suppFilter.form.fields['category'].queryset = Category.objects.order_by('name')
 
     supplies = suppFilter.qs
 
     paginator = Paginator(supplies, 30)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    if request.method == 'POST':
-        supp = supplies.get(id=request.POST.get('supp_id'))
-        supp.delete()
 
 #     auth_token = 'b38b9b168929ecd6568ceede5432f2cd7b12d1c8'
 #     hed = {'Authorization': 'Bearer ' + auth_token}
@@ -695,29 +682,21 @@ def home(request):
         'place': place,
         'booked_list_exist': booked_list_exist,
     }
-    if not isClient:
+    if isClient:
+        context['home_filtered'] = any(request.GET.get(key) for key in ('search', 'category', 'name', 'ref', 'SMN_code'))
+        context['has_categories'] = bool(user_allowed_categories)
+    else:
         context['home_table_display'] = home_table_display_settings_for_user(request.user)
+        context['title'] = 'Склад'
+        context['stock_tabs'] = _home_stock_tabs(filter_get, home_ordering)
+        context['home_ordering'] = home_ordering
+        context['home_filtered'] = (
+            home_ordering != SupplyFilter.EXIST_CHOICES.В_наявності.value
+            or any(filter_get.get(key) for key in ('search', 'category', 'name', 'ref', 'SMN_code'))
+        )
     return render(request, html_page, context)
 
 
-
-
-def update_count_in_preorder_cart(request, itemId):
-
-
-    if request.method == 'POST':
-        count = request.POST.get(f'count_{itemId}')
-        countId = request.POST.get(f'count_id_{itemId}')
-
-        supsInPreorderInCart = SupplyInPreorderInCart.objects.get(id=itemId)
-        print(f'NAME:  {supsInPreorderInCart.general_supply.name} = {count}')
-
-        if count != '':  # Only save if count is not empty
-            supsInPreorderInCart.count_in_order = count
-            supsInPreorderInCart.save(update_fields=['count_in_order'])
-        response = updatePreCartItemCount(request)
-        trigger_client_event(response, 'subscribe_precart', {})
-        return response
 
 
 import threading
@@ -729,255 +708,99 @@ def sendPushMsgPreorder(preorder):
     t.start()
 
 
-@login_required(login_url='login')
 def cartDetailForClient(request):
-    orderInCart = PreorderInCart.objects.get(userCreated=request.user, isComplete=False)
-    existing_place_for_preorder = orderInCart.place
-    supplies = orderInCart.supplyinpreorderincart_set.all()
-    total_count_in_cart = supplies.aggregate(total_count=Sum('count_in_order'))['total_count']
-    cities = City.objects.all()
-    
-    # Initialize form with isComplete=True only for this view
-    initial_data = {'isComplete': True}
-    orderForm = OrderInCartForm(request.POST or initial_data)
-    
-    places = []
-    placeChoosed = False
-    preorders = None
+    """Кошик передзамовлення користувача: нове передзамовлення (договір) або додавання до наявного."""
+    user = request.user
+    back_url = _cart_back_url(request, '/')
+    cart = PreorderInCart.objects.filter(userCreated=user, isComplete=False).order_by('id').first()
+    if cart is None:
+        return redirect(back_url)
+    if request.method == 'POST' and 'delete' in request.POST:
+        cart.delete()
+        return redirect(back_url)
 
-
-
-    isClient = request.user.groups.filter(name='client').exists()
-
-    supDict = {}
-    for d in supplies:
-        t = supDict.setdefault(d.general_supply.category, [])
-        t.append(d)
-
-
-    if isClient:
-        places = Place.objects.filter(user=request.user)
-        # places.fields['place'].queryset = places
-        preorders = []
-        for place in places:
-            preorders.extend(place.preorder_set.filter(Q(state_of_delivery='awaiting_from_customer') | Q(state_of_delivery='accepted_by_customer')))
-        preorders = sorted(preorders, key=lambda x: -x.id)
-
-        if places.count() == 1:
-            print(places.count())
-            placeChoosed = True
-            # places.fields['place'].initial = places.first()
-        print("preorders", preorders)    
-        
-    else:
-        isPendingPreorderExist = PreOrder.objects.filter(isComplete=False).exists()
+    isClient = user.isClient()
+    places = visible_to(user, Place.objects.select_related('city_ref')).order_by('city_ref__name', 'name')
+    # Кошик може бути вже прив'язаний до організації; у клієнта з однією організацією вибирати нічого.
+    only_place = cart.place or (places[0] if isClient and len(places) == 1 else None)
+    place = only_place or find_place(user, request.POST.get('place_id'))
 
     if request.method == 'POST':
+        form = OrderInCartForm(request.POST)
+        try:
+            if place is None:
+                raise GenerateOrderError('Виберіть організацію.')
+            if not form.is_valid():
+                raise GenerateOrderError('Перевірте коментар: він має бути до 300 символів.')
+            with transaction.atomic():
+                preorder, is_new = checkout_preorder_cart(
+                    cart.id, place, request.POST, user,
+                    comment=form.cleaned_data['comment'], is_complete=form.cleaned_data['isComplete'])
+                if is_new:
+                    transaction.on_commit(lambda: sendPushMsgPreorder(preorder))
+            return redirect('/preorders')
+        except GenerateOrderError as error:
+            messages.error(request, str(error))
 
-        if orderForm.is_valid():
-            comment = orderForm.cleaned_data['comment']
-            isComplete = orderForm.cleaned_data['isComplete']
-            orderType = request.POST.get('orderType') or 'Preorder'
-            preorderType = request.POST.get('preorderType')
-            isPreorder = preorderType == 'new_preorder'
-            place_id = request.POST.get('place_id')
-            is_pinned = request.POST.get('isPinned') is not None
-            place = existing_place_for_preorder if existing_place_for_preorder else Place.objects.get(id=place_id)
-            
-            selected_non_completed_preorder = request.POST.get('selected_non_completed_preorder') or None
-            selectedPreorder = None    
-            if selected_non_completed_preorder:
-                try:
-                    selectedPreorder = PreOrder.objects.get(id=selected_non_completed_preorder)
-                except:
-                    selectedPreorder = None    
-                    
-            if selectedPreorder == None:
-                state_of_delivery = 'awaiting_from_customer'
-                if isComplete:
-                    dateSent = timezone.now().date()
-                    state_of_delivery = 'accepted_by_customer'
-                else:
-                    dateSent = None
-                order = PreOrder(userCreated=orderInCart.userCreated, place=place, dateSent=dateSent,
-                                 isComplete=isComplete, isPreorder=isPreorder, isPinned=is_pinned,
-                                 comment=comment, state_of_delivery=state_of_delivery)
-                order.save()
-                print(state_of_delivery)
-
-                for index, sup in enumerate(supplies):
-                    count = request.POST.get(f'count_{sup.id}')
-                    general_sup = sup.general_supply
-                    suppInOrder = SupplyInPreorder(count_in_order=count,
-                                                   generalSupply=general_sup,
-                                                   supply_for_order=order)
-
-                    suppInOrder.save()
-
-                sendPushMsgPreorder(order)
-
-            else:
-                if selectedPreorder.comment and comment:
-                    selectedPreorder.comment += f' / {comment}'
-                elif comment:
-                    selectedPreorder.comment = comment
-                selectedPreorder.save()
-
-                sups_in_preorder = selectedPreorder.supplyinpreorder_set.all()
-
-                for index, sup in enumerate(supplies):
-                    count = request.POST.get(f'count_{sup.id}')
-                    general_sup = sup.general_supply
-
-
-                    try:
-                        exist_sup = sups_in_preorder.get(generalSupply=general_sup)
-                        exist_sup.count_in_order += int(count)
-                        exist_sup.save()
-                    except:
-                        suppInOrder = SupplyInPreorder(count_in_order=count,
-                                                       generalSupply=general_sup,
-                                                       supply_for_order=selectedPreorder)
-                        suppInOrder.save()
-
-
-        orderInCart.delete()
-
-        return redirect('/preorders')
-
-    return render(request, 'supplies/cart/preorder-cart.html',
-                  {'title': f'Корзина передзамовлення ({total_count_in_cart} шт.)', 'order': orderInCart,
-                   'supplies': supplies, 'existing_place_for_preorder': existing_place_for_preorder, 'cities': cities, 'total_count_in_cart': total_count_in_cart,
-                   'orderForm': orderForm, 'places': places, 'placeChoosed': placeChoosed, 'preorders': preorders, 'isClient': isClient, 'supDict': supDict})
-
-
-@login_required(login_url='login')
-def carDetailForStaff(request):
-    orderInCart = OrderInCart.objects.get(userCreated=request.user, isComplete=False)
-    cart_items = orderInCart.get_cart_items
-    supplies = orderInCart.supplyinorderincart_set.all()
-    cities = City.objects.all()
-    orderForm = OrderInCartForm(request.POST or None)
-    if request.method == 'POST':
-
-        countList = request.POST.getlist('count_list')
-        countListId = request.POST.getlist('count_list_id')
-
-        if orderForm.is_valid():
-            place = orderForm.cleaned_data['place']
-            comment = orderForm.cleaned_data['comment']
-            isComplete = orderForm.cleaned_data['isComplete']
-            if isComplete:
-                dateSent = timezone.now().date()
-            else:
-                dateSent = None
-            order = Order(userCreated=orderInCart.userCreated, place=place, dateSent=dateSent, isComplete=isComplete,
-                          comment=comment)
-            order.save()
-
-            for index, sup in enumerate(supplies):
-                suppInOrder = SupplyInOrder(count_in_order=countList[index],
-                                            supply=sup.supply,
-                                            generalSupply=sup.supply.general_supply,
-                                            supply_for_order=order, lot=sup.lot,
-                                            date_created=sup.date_created,
-                                            date_expired=sup.date_expired,
-                                            internalName=sup.supply.general_supply.name,
-                                            internalRef=sup.supply.general_supply.ref)
-                suppInOrder.save()
-                supply = suppInOrder.supply
-                try:
-                    countOnHold = int(supply.countOnHold)
-                except:
-                    countOnHold = 0
-                countInOrder = int(suppInOrder.count_in_order)
-                if isComplete:
-                    supply.count -= countInOrder
-                    supply.save(update_fields=['count'])
-                else:
-                    if supply.countOnHold:
-                        supply.countOnHold = countOnHold + countInOrder
-                        supply.save(update_fields=['countOnHold'])
-                    else:
-                        supply.countOnHold = 0
-                        supply.save(update_fields=['countOnHold'])
-                        supply.countOnHold = countOnHold + countInOrder
-                        supply.save(update_fields=['countOnHold'])
-
-            sendPushMsgCart(order)
-        orderInCart.delete()
-
-        return redirect('/orders')
-
-    return render(request, 'supplies/cart/cart.html',
-                  {'title': 'Корзина', 'order': orderInCart, 'cart_items': cart_items, 'supplies': supplies,
-                   'cities': cities,
-                   'orderForm': orderForm
-                   })
+    posted = request.POST if request.method == 'POST' else None
+    return render(request, 'supplies/cart/preorder-cart.html', {
+        'title': 'Кошик передзамовлення',
+        'cart': cart,
+        'rows': preorder_cart_rows(cart, posted),
+        'places': places,
+        'only_place': only_place,
+        'place': place,
+        'preorders': open_preorders(place, user) if place and not cart.place else None,
+        'posted': request.POST,
+        'confirmed': 'isComplete' in posted if posted else True,
+        'comment_max': ORDER_COMMENT_MAX,
+        'back_url': back_url,
+        'isClient': isClient,
+    })
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
 def add_np_sender_place(request):
     user = request.user
-    places = user.sender_np_places.all()
-
-
     if request.method == 'POST':
-        cityName = request.POST.get('cityName')
-        addressName = request.POST.get('streetName')
-        cityRef = request.POST.get('np-cityref')
-        addressRef = request.POST.get('np-streetRef')
-        streetNumber = request.POST.get('streetNumber')
-        flatNumber = request.POST.get('flatNumber')
-        comment = request.POST.get('comment')
-        recipientType = request.POST.get('recipientType')
-
-        deliveryPlace = SenderNPPlaceInfo(cityName=cityName, addressName=addressName, city_ref_NP=cityRef,
-                                          address_ref_NP=addressRef, deliveryType=recipientType, for_user=user)
-        deliveryPlace.save()
-        messages.success(request, 'Адресу відправлення збережено.')
+        fields, error = address_from_post(request.POST, settings.NOVA_POSHTA_SENDER_DMDX_REF)
+        if error:
+            messages.error(request, error)
+        elif user.sender_np_places.filter(address_ref_NP=fields['address_ref_NP'], deliveryType=fields['deliveryType']).exists():
+            messages.error(request, 'Ця адреса вже є у вашому списку.')
+        else:
+            place = SenderNPPlaceInfo.objects.create(for_user=user, **fields)
+            messages.success(request, f'Адресу збережено: {place}.')
         return redirect('add_np_sender_place')
 
-    return render(
-        request,
-        'supplies/nova_poshta/add_new_sender_np_place.html',
-        {
-            'places': places,
-            'title': 'Відділення та адреси відправлення',
-            'title_icon': 'bi-geo-alt',
-            'subtitle': 'Керуйте збереженими точками відправника та додавайте нові через довідник Нової Пошти.',
-        },
-    )
+    return render(request, 'supplies/nova_poshta/add_new_sender_np_place.html', {
+        'title': 'Адреси відправника',
+        'places': user.sender_np_places.order_by('cityName', 'addressName'),
+        'default_place_id': user.np_last_choosed_delivery_place_id,
+    })
 
 
-
-
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl', 'client'])
-def choose_preorder_in_cart_for_client(request):
-    try:
-        place = request.GET.get('place_id')
-        preorders = Place.objects.get(id=place).preorder_set.filter(isComplete=False)
-    except:
-        place = None
-        preorders = None
-
-    return render(request, 'partials/cart/choose_preorder_in_cart_for_client.html',
-                  {'preorders': preorders, 'placeChoosed': place != None})
-
+def _cart_back_url(request, default):
+    """Куди веде «назад» із кошика; сам кошик не рахується — після оформлення його вже немає."""
+    url = _safe_back_url(request, default)
+    return default if urlparse(url).path in (request.path, '/cart-target/order', '/cart-target/preorder') else url
 
 
 @login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def get_place_for_city_in_precart(request):
-    city_id = request.GET.get('city')
-    try:
-        places = Place.objects.filter(city_ref_id=city_id)
-    except:
-        places = None
+def cart_target(request, kind):
+    """Куди додати вміст кошика, коли організацію вибрано: відкриті замовлення або передзамовлення."""
+    place = find_place(request.user, request.GET.get('place_id'))
+    if kind == 'preorder':
+        return render(request, 'partials/cart/_target_preorder.html', {
+            'place': place, 'preorders': open_preorders(place, request.user) if place else None,
+            'isClient': request.user.isClient()})
+    if request.user.isClient():
+        raise Http404
+    cart = OrderInCart.objects.order_by('id').first()
+    return render(request, 'partials/cart/_target_order.html', {
+        'place': place, **(order_targets(place, cart) if place and cart else {})})
 
-    return render(request, 'partials/cart/choose_place_in_cart_not_precart.html', {'places': places, 'cityChoosed': places != None, 'placeChoosed': False})
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
@@ -993,59 +816,56 @@ def get_place_for_city_in_import_new_preorder(request):
 
 
 
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def get_place_for_city_in_cart(request):
-    city_id = request.GET.get('city')
-    try:
-        places = Place.objects.filter(city_ref_id=city_id)
-    except:
-        places = None
-
-    return render(request, 'partials/cart/choose_place_in_cart.html',
-                  {'places': places, 'cityChoosed': places != None, 'placeChoosed': False})
-
-
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def choose_place_in_cart_not_precart(request):
-    place_id = request.GET.get('place_id')
-    try:
-        place = Place.objects.get(pk=place_id)
-        orders = place.order_set.filter(isComplete=False)
-        preorders = place.getUcompletePreorderSet()
-    except:
-        place = None
-        orders =None
-        preorders = None
+def _preorder_rows(order):
+    """Рядки передзамовлення з бронню, боргом і партіями — для сторінки, вікна перегляду й оновлення рядка."""
+    rows = list(order.supplyinpreorder_set.select_related('generalSupply__category').prefetch_related(
+        'supplyinbookedorder_set',
+        Prefetch('supplyinorder_set', SupplyInOrder.objects.select_related('supply_for_order').order_by('id')),
+    ).order_by('id'))
+    for row in rows:
+        row.booked = sum(b.count_in_order or 0 for b in row.supplyinbookedorder_set.all())
+        row.debt = (row.count_in_order or 0) - row.delivered_count
+        row.lots = row.supplyinorder_set.all()
+    return rows
 
 
+def _preorder_totals(rows):
+    return {
+        'ordered': sum(r.count_in_order or 0 for r in rows),
+        'delivered': sum(r.delivered_count for r in rows),
+        'debt': sum(max((r.count_in_order or 0) - r.delivered_count, 0) for r in rows),
+        'rows_count': len(rows),
+    }
 
-    return render(request, 'partials/cart/choose_uncompleted_order_in_cart.html', {'orders': orders, 'place': place, 'preorders': preorders, 'isPlaceChoosed': place != None})
 
-def _render_preorder_detail_row_response(request, gen_sup_in_preorder, preorder, *, refresh_status=False):
+def _can_edit_preorder_lines(user, order):
+    return bool(order.isAvailableToEdit() or user.is_allow_to_edit_preorder())
+
+
+def _preorder_page_url(request, order):
+    """Сторінка передзамовлення, з якої прийшов запит (разом із її ?next=)."""
+    page = urlparse(request.headers.get('HX-Current-URL') or '')
+    url = reverse('preorderDetail', kwargs={'order_id': order.id})
+    if page.netloc == request.get_host() and page.path.startswith(url):
+        return page.path + (f'?{page.query}' if page.query else '')
+    return url
+
+
+def _render_preorder_detail_row_response(request, row_id, preorder):
     preorder.refresh_from_db()
-    gen_sup_in_preorder.refresh_from_db()
-    response = render(
-        request,
-        'supplies/orders/preorder_detail_list_item_swap.html',
-        {
-            'el': gen_sup_in_preorder,
-            'order': preorder,
-        },
-    )
-    if refresh_status:
-        response = trigger_client_event(response, 'preorderDetailRefreshStatus', {})
-    return response
+    row = next(r for r in _preorder_rows(preorder) if r.id == row_id)
+    response = render(request, 'supplies/orders/preorder_detail_list_item.html', {
+        'el': row, 'order': preorder, 'back_url': _preorder_page_url(request, preorder),
+        'can_edit': _can_edit_preorder_lines(request.user, preorder),
+    })
+    return trigger_client_event(response, 'preorderDetailRefreshStatus', {})
 
 
-def _preorder_row_delete_response(preorder, row_id, *, refresh_status=False):
+def _preorder_row_delete_response(row_id):
     response = HttpResponse(status=200)
     response['HX-Retarget'] = f'#preorder-detail-supply-row-{row_id}'
     response['HX-Reswap'] = 'delete'
-    if refresh_status:
-        response = trigger_client_event(response, 'preorderDetailRefreshStatus', {})
-    return response
+    return trigger_client_event(response, 'preorderDetailRefreshStatus', {})
 
 
 def _adjust_preorder_line_count(gen_sup_in_preorder, delta):
@@ -1074,72 +894,44 @@ def _adjust_preorder_line_count(gen_sup_in_preorder, delta):
     return 'updated', preorder, None
 
 
+def _change_preorder_line(request, delta):
+    line = get_object_or_404(
+        SupplyInPreorder.objects.select_for_update(of=('self',)).select_related('supply_for_order'),
+        id=request.GET.get('el_id'), supply_for_order_id=request.GET.get('for_preorder_id'))
+    if not _can_edit_preorder_lines(request.user, line.supply_for_order):
+        raise PermissionDenied
+    result, preorder, deleted_row_id = _adjust_preorder_line_count(line, delta)
+    if result == 'deleted':
+        return _preorder_row_delete_response(deleted_row_id)
+    return _render_preorder_detail_row_response(request, line.id, preorder)
+
+
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'for_preorder_id')
 @transaction.atomic
 def minus_from_preorders_detail_general_item(request):
-    el_id = request.GET.get('el_id')
-    for_preorder_id = request.GET.get('for_preorder_id')
-    gen_sup_in_preorder = SupplyInPreorder.objects.select_for_update(of=('self',)).select_related(
-        'generalSupply', 'generalSupply__category',
-    ).prefetch_related('supplyinorder_set').get(
-        id=el_id, supply_for_order_id=for_preorder_id,
-    )
-    result, preorder, deleted_row_id = _adjust_preorder_line_count(gen_sup_in_preorder, -1)
+    return _change_preorder_line(request, -1)
 
-    if result == 'deleted':
-        return _preorder_row_delete_response(
-            preorder, deleted_row_id, refresh_status=preorder.should_track_delivery_status_on_quantity_edit(),
-        )
-    if result == 'unchanged':
-        return _render_preorder_detail_row_response(request, gen_sup_in_preorder, preorder)
-
-    return _render_preorder_detail_row_response(
-        request, gen_sup_in_preorder, preorder,
-        refresh_status=preorder.should_track_delivery_status_on_quantity_edit(),
-    )
 
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'for_preorder_id')
 @transaction.atomic
 def plus_from_preorders_detail_general_item(request):
-    el_id = request.GET.get('el_id')
-    for_preorder_id = request.GET.get('for_preorder_id')
-    gen_sup_in_preorder = SupplyInPreorder.objects.select_for_update(of=('self',)).select_related(
-        'generalSupply', 'generalSupply__category',
-    ).prefetch_related('supplyinorder_set').get(
-        id=el_id, supply_for_order_id=for_preorder_id,
-    )
-    _adjust_preorder_line_count(gen_sup_in_preorder, 1)
-    preorder = gen_sup_in_preorder.supply_for_order
-    return _render_preorder_detail_row_response(
-        request, gen_sup_in_preorder, preorder,
-        refresh_status=preorder.should_track_delivery_status_on_quantity_edit(),
-    )
+    return _change_preorder_line(request, 1)
+
 
 @login_required(login_url='login')
+@client_sees_only_own(SupplyInPreorder, 'el_id')
 @transaction.atomic
 def delete_from_preorders_detail_general_item(request, el_id):
-    gen_sup_in_preorder = SupplyInPreorder.objects.select_for_update().get(id=el_id)
-    preorder = gen_sup_in_preorder.supply_for_order
-    row_id = gen_sup_in_preorder.id
-    gen_sup_in_preorder.delete()
-    refresh = preorder.should_track_delivery_status_on_quantity_edit() if preorder else False
-    if refresh:
+    line = get_object_or_404(SupplyInPreorder.objects.select_for_update(), id=el_id)
+    preorder = line.supply_for_order
+    if not _can_edit_preorder_lines(request.user, preorder):
+        raise PermissionDenied
+    line.delete()
+    if preorder.should_track_delivery_status_on_quantity_edit():
         preorder.update_order_state_of_delivery_status()
-    return _preorder_row_delete_response(preorder, row_id, refresh_status=refresh)
-
-
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def get_agreement_for_place_for_city_in_cart(request):
-    place_id = request.GET.get('place_id')
-    place = Place.objects.get(pk=place_id)
-    user_settings = request.user.get_app_settings()
-    if user_settings.enable_preorder_editing_awaiting_state:
-        preorders = place.preorder_set.filter(Q(state_of_delivery='awaiting_from_customer') | Q(state_of_delivery='accepted_by_customer') | Q(state_of_delivery='Awaiting') | Q(state_of_delivery='Partial')).order_by('-id')
-    else:
-        preorders = place.preorder_set.filter(Q(state_of_delivery='awaiting_from_customer') | Q(state_of_delivery='accepted_by_customer')).order_by('-id')
-
-    return render(request, 'partials/cart/choose_agreement_forplace_incart.html', {'preorders': preorders})
+    return _preorder_row_delete_response(el_id)
 
 
 def sendPushMsgCart(order):
@@ -1150,288 +942,79 @@ def sendPushMsgCart(order):
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
-@transaction.atomic
 def cartDetail(request):
-    orderInCart = OrderInCart.objects.first()
-    supplies = orderInCart.supplyinorderincart_set.all()
-    total_count_in_cart = supplies.aggregate(total_count=Sum('count_in_order'))['total_count']
-    orderForm = OrderInCartForm(request.POST or None)
-    cities = City.objects.all()
+    """Спільний кошик замовлення: нове замовлення, додавання до відкритого або бронювання."""
+    back_url = _cart_back_url(request, '/')
+    cart = OrderInCart.objects.order_by('id').first()
+    if cart is None:
+        return redirect(back_url)
+    if request.method == 'POST' and 'delete' in request.POST:
+        cart.delete()
+        return redirect(back_url)
+
+    place = find_place(request.user, request.POST.get('place_id'))
     if request.method == 'POST':
-        orderType = request.POST.get('orderType')
-        is_pinned = request.POST.get('isPinned') is not None
-        print("is_pinned: ", is_pinned)
-        if 'delete' in request.POST:
-            next = request.POST.get('next')
-            orderInCart.delete()
-            return HttpResponseRedirect(next)
-        if 'save' in request.POST:
-            place_id = request.POST.get('place_id')
-            place = Place.objects.get(id=place_id)
-            if orderForm.is_valid():
-                comment = orderForm.cleaned_data['comment']
-                dateToSend = orderForm.cleaned_data['dateToSend']
-                try:
-                    isComplete = orderForm.cleaned_data['isComplete']
-                except:
-                    isComplete = False
-                if isComplete:
-                    dateSent = timezone.now().date()
-                else:
-                    dateSent = None
-                if orderType == 'new_order':
-                    selected_preorder_id = request.POST.get('selectedPreorder')
-                    selectedPreorder = None
-                    if selected_preorder_id:
-                        selectedPreorder = PreOrder.objects.get(id=selected_preorder_id)
-
-                    order = Order(userCreated=orderInCart.userCreated, 
-                                  place=place, 
-                                  dateSent=dateSent,
-                                  for_preorder=selectedPreorder,
-                                  isComplete=isComplete, 
-                                  isPinned=is_pinned,
-                                  comment=comment, 
-                                  dateToSend=dateToSend)
-                    order.save()
-                    
-
-                    for index, sup in enumerate(supplies):
-                        count = request.POST.get(f'count_{sup.id}')
-                        suppInPreorder = None
-                        if selectedPreorder:
-                            try:
-                                suppInPreorder = selectedPreorder.supplyinpreorder_set.get(generalSupply=sup.supply.general_supply)
-                            except:
-                                suppInPreorder = None
-                        suppInOrder = SupplyInOrder(count_in_order=count,
-                                                    supply=sup.supply,
-                                                    generalSupply=sup.supply.general_supply,
-                                                    supply_for_order=order,
-                                                    supply_in_preorder=suppInPreorder,
-                                                    lot=sup.lot,
-                                                    date_created=sup.date_created,
-                                                    date_expired=sup.date_expired,
-                                                    internalName=sup.supply.general_supply.name,
-                                                    internalRef=sup.supply.general_supply.ref)
-                        suppInOrder.save()
-                        supply = suppInOrder.supply
-                        try:
-                            countOnHold = int(supply.countOnHold)
-                        except:
-                            countOnHold = 0
-                        countInOrder = int(suppInOrder.count_in_order)
-                        if isComplete:
-                            supDeltaCount = supply.count - countInOrder
-                            if supDeltaCount == 0:
-                                supply.delete()
-                            else:
-                                supply.count -= countInOrder
-                                supply.save(update_fields=['count'])
-                        else:
-                            if supply.countOnHold:
-                                supply.countOnHold = countOnHold + countInOrder
-                                supply.save(update_fields=['countOnHold'])
-                            else:
-                                supply.countOnHold = 0
-                                supply.save(update_fields=['countOnHold'])
-                                supply.countOnHold = countOnHold + countInOrder
-                                supply.save(update_fields=['countOnHold'])
-
-                    sendPushMsgCart(order)
-
-                elif orderType == 'add_to_Exist_order':
-                    selected_non_completed_order = request.POST.get('selected_non_completed_order')
-                    selectedOrder = Order.objects.get(id=selected_non_completed_order)
-
-                    selectedOrder.dateSent = dateSent
-                    selectedOrder.isComplete = isComplete
-                    selectedOrder.isPinned = is_pinned
-                    if selectedOrder.comment and comment:
-                        selectedOrder.comment += f' / {comment}'
-                    elif comment:
-                        selectedOrder.comment = comment
-                    selectedOrder.save()
-
-                    sups_in_order = selectedOrder.supplyinorder_set.all()
-                    # print("----||||||||---------")
-                    # print(sups_in_preorder)
-                    sups_in_order_arr = []
-                    sups_in_order_arr = list(sups_in_order)
-
-
-                    for sup in supplies:
-                        count = request.POST.get(f'count_{sup.id}')
-                        general_sup = sup.supply.general_supply
-                        try:
-                            exist_sup = sups_in_order.get(supply=sup.supply)
-                            exist_sup.count_in_order += int(count)
-                            exist_sup.save()
-                            supply = exist_sup.supply
-                            sups_in_order_arr.remove(exist_sup)
-                            print('------------removed-------------')
-                            print(exist_sup.supply.general_supply.name)
-                            try:
-                                countOnHold = int(supply.countOnHold)
-                            except:
-                                countOnHold = 0
-                            countInOrder = exist_sup.count_in_order
-                            if isComplete:
-                                print(isComplete)
-                                supply.countOnHold -= countOnHold
-                                supply.count -= countInOrder
-                                supply.save(update_fields=['countOnHold', 'count'])
-                                if supply.count == 0:
-                                    supply.delete()
-
-                                genSupInPreorder = exist_sup.supply_in_preorder
-                                if genSupInPreorder:
-                                    genSupInPreorder.count_in_order_current += exist_sup.count_in_order
-                                    if genSupInPreorder.count_in_order - genSupInPreorder.count_in_order_current <= 0:
-                                        genSupInPreorder.state_of_delivery = 'Complete'
-                                    else:
-                                        genSupInPreorder.state_of_delivery = 'Partial'
-                                    genSupInPreorder.save()
-
-                            else:
-                                if supply.countOnHold:
-                                    print('-------------------------')
-                                    print(supply.countOnHold)
-                                    print(f'count on hold = {countOnHold}')
-                                    print(f'count in order = {count}')
-                                    print('-------------------------')
-                                    supply.countOnHold = countOnHold + int(count)
-                                    supply.save(update_fields=['countOnHold'])
-                                else:
-                                    supply.countOnHold = 0
-                                    supply.save(update_fields=['countOnHold'])
-                                    supply.countOnHold = countOnHold + int(count)
-                                    supply.save(update_fields=['countOnHold'])
-
-                        except:
-                            try:
-                                sup_in_preorder = selectedOrder.for_preorder.supplyinpreorder_set.get(
-                                    generalSupply=general_sup)
-                            except:
-                                sup_in_preorder = None
-                            suppInOrder = SupplyInOrder(count_in_order=count,
-                                                        supply=sup.supply,
-                                                        generalSupply=general_sup,
-                                                        supply_for_order=selectedOrder,
-                                                        supply_in_preorder=sup_in_preorder,
-                                                        lot=sup.lot,
-                                                        date_created=sup.date_created,
-                                                        date_expired=sup.date_expired,
-                                                        internalName=general_sup.name,
-                                                        internalRef=general_sup.ref)
-                            suppInOrder.save()
-                            supply = suppInOrder.supply
-                            try:
-                                countOnHold = int(supply.countOnHold)
-                            except:
-                                countOnHold = 0
-                            countInOrder = int(suppInOrder.count_in_order)
-                            if isComplete:
-                                supDeltaCount = supply.count - countInOrder
-                                if supDeltaCount == 0:
-                                    supply.delete()
-                                else:
-                                    supply.count -= countInOrder
-                                    supply.save(update_fields=['count'])
-
-                                genSupInPreorder = suppInOrder.supply_in_preorder
-                                if genSupInPreorder:
-                                    genSupInPreorder.count_in_order_current += countInOrder
-                                    if genSupInPreorder.count_in_order - genSupInPreorder.count_in_order_current <= 0:
-                                        genSupInPreorder.state_of_delivery = 'Complete'
-                                    else:
-                                        genSupInPreorder.state_of_delivery = 'Partial'
-                                    genSupInPreorder.save()
-
-
-                            else:
-                                if supply.countOnHold:
-                                    supply.countOnHold = countOnHold + countInOrder
-                                    supply.save(update_fields=['countOnHold'])
-                                else:
-                                    supply.countOnHold = 0
-                                    supply.save(update_fields=['countOnHold'])
-                                    supply.countOnHold = countOnHold + countInOrder
-                                    supply.save(update_fields=['countOnHold'])
-
-                    print('---------------------////////////----------------')
-                    if isComplete:
-                        for su in sups_in_order_arr:
-                            try:
-                                countOnHold = int(su.supply.countOnHold)
-                            except:
-                                countOnHold = 0
-                            print(su.supply.general_supply.name)
-                            su.supply.countOnHold -= countOnHold
-                            su.supply.count -= su.count_in_order
-                            su.supply.save(update_fields=['countOnHold', 'count'])
-                            if su.supply.count == 0:
-                                su.supply.delete()
-
-                            genSupInPreorder = su.supply_in_preorder
-                            if genSupInPreorder:
-                                genSupInPreorder.count_in_order_current += su.count_in_order
-                                if genSupInPreorder.count_in_order - genSupInPreorder.count_in_order_current <= 0:
-                                    genSupInPreorder.state_of_delivery = 'Complete'
-                                else:
-                                    genSupInPreorder.state_of_delivery = 'Partial'
-                            genSupInPreorder.save()
-
-
-                    if selectedOrder.for_preorder and isComplete:
-                        sups_in_preorder = selectedOrder.for_preorder.supplyinpreorder_set.all()
-                        if all(sp.state_of_delivery == 'Complete' for sp in sups_in_preorder):
-                            selectedOrder.for_preorder.state_of_delivery = 'Complete'
-                        elif any(x.state_of_delivery == 'Partial' or 'Awaiting' for x in sups_in_preorder):
-                            selectedOrder.for_preorder.state_of_delivery = 'Partial'
-                        selectedOrder.for_preorder.save(update_fields=['state_of_delivery'])
-
-
-
-            orderInCart.delete()
+        form = OrderInCartForm(request.POST)
+        try:
+            if place is None:
+                raise GenerateOrderError('Виберіть організацію.')
+            if not form.is_valid():
+                raise GenerateOrderError('Перевірте дату відправки й коментар.')
+            with transaction.atomic():
+                if 'save_as_booked_order' in request.POST:
+                    book_order_cart(cart.id, place, request.POST)
+                    return redirect(f'/clientsInfo/{place.id}/booked_supplies_list')
+                order, is_new = checkout_order_cart(
+                    cart.id, place, request.POST, request.user,
+                    comment=form.cleaned_data['comment'], date_to_send=form.cleaned_data['dateToSend'])
+                if is_new:
+                    transaction.on_commit(lambda: sendPushMsgCart(order))
             return redirect('/orders')
+        except GenerateOrderError as error:
+            messages.error(request, str(error))
 
-        if 'save_as_booked_order' in request.POST:
-            place_id = request.POST.get('place_id')
-            place = Place.objects.get(id=place_id)
-            for sup in supplies:
-                count = int(request.POST.get(f'count_{sup.id}'))
-                try:
-                    supInOrder = SupplyInBookedOrder.objects.get(supply=sup.supply, supply_for_place=place)
-                    supInOrder.count_in_order += count
-                except:
-                    supInOrder = SupplyInBookedOrder(
-                        count_in_order=count,
-                        generalSupply=sup.supply.general_supply,
-                        supply=sup.supply,
-                        supply_for_place=place,
-                        lot=sup.supply.supplyLot,
-                        date_expired=sup.supply.expiredDate,
-                        date_created=sup.supply.dateCreated,
-                        internalName=sup.supply.general_supply.name,
-                        internalRef=sup.supply.general_supply.ref
-                    )
-               
-                supInOrder.save()
-                sup.supply.countOnHold += count
-                sup.supply.save(update_fields=['countOnHold'])
-                print("SupplyInBookedOrder DATE CREATED: ", supInOrder.date_created)
-                print('SupplyInBookedOrder ID: ', supInOrder.id)
+    return render(request, 'supplies/cart/cart.html', {
+        'title': 'Кошик замовлення',
+        'cart': cart,
+        'rows': order_cart_rows(cart, request.POST if request.method == 'POST' else None),
+        'places': Place.objects.select_related('city_ref').order_by('city_ref__name', 'name'),
+        'place': place,
+        **(order_targets(place, cart) if place else {}),
+        'posted': request.POST,
+        'comment_max': ORDER_COMMENT_MAX,
+        'back_url': back_url,
+    })
 
-            orderInCart.delete()
-            return redirect(f'/clientsInfo/{place_id}/booked_supplies_list')
-    return render(request, 'supplies/cart/cart.html',
-                  {'title': f'Корзина ({total_count_in_cart} шт.)', 'order': orderInCart, 'supplies': supplies,
-                   'orderForm': orderForm, 'cities': cities, 'total_count_in_cart': total_count_in_cart})
+
+def _child_stock_tabs(filter_data, ordering):
+    """Вкладки «Списку товарів» з кількістю партій за поточним пошуком і категорією."""
+    base_data = filter_data.copy()
+    base_data.pop('ordering', None)
+    today = timezone.now().date()
+    counts = ChildSupplyFilter(base_data, queryset=Supply.objects.all()).qs.aggregate(
+        total=Count('pk'),
+        good=Count('pk', filter=Q(expiredDate__gte=today)),
+        expired=Count('pk', filter=Q(expiredDate__lt=today)),
+    )
+    tabs = []
+    for value, label, count, tone in (
+        ('', 'Всі', counts['total'], ''),
+        ('onlyGood', 'Придатні', counts['good'], ''),
+        ('onlyExpired', 'Прострочені', counts['expired'], 'danger' if counts['expired'] else ''),
+        ('dateCreated', 'Нещодавно оновлені', None, ''),
+    ):
+        base_data['ordering'] = value
+        tabs.append({
+            'value': value, 'label': label, 'count': count, 'tone': tone,
+            'active': value == ordering, 'query': base_data.urlencode(),
+        })
+    return tabs
 
 
 @login_required(login_url='login')
 def childSupply(request):
+    if request.user.isClient() and not request.user.is_staff:
+        return redirect('home')
     supplies = (
         Supply.objects.select_related('general_supply', 'general_supply__category')
         .order_by('name')
@@ -1463,9 +1046,15 @@ def childSupply(request):
         if ua.is_mobile
         else 'supplies/home/homeChild_desktop.html'
     )
+    suppFilter.form.fields['category'].queryset = Category.objects.order_by('name')
+    ordering = request.GET.get('ordering', '')
+    filter_keys = ('ordering', 'search', 'category', 'name', 'ref', 'supplyLot')
     return render(request, child_tpl,
-                  {'title': 'Дочерні товари', 'supplies': supplies,
-                   'suppFilter': suppFilter, 'isHome': True, 'isChild': True, 'isSupplyStats': False})
+                  {'title': 'Список товарів', 'supplies': supplies,
+                   'suppFilter': suppFilter, 'isHome': True, 'isChild': True, 'isSupplyStats': False,
+                   'stock_tabs': _child_stock_tabs(request.GET, ordering),
+                   'home_ordering': ordering,
+                   'home_filtered': any(request.GET.get(key) for key in filter_keys)})
 
 
 @login_required(login_url='login')
@@ -1490,41 +1079,6 @@ def supply_statistics_data(request):
     if request.user.isClient() and not request.user.is_staff:
         return JsonResponse({'error': 'forbidden'}, status=403)
     return JsonResponse(build_supply_statistics(request.user))
-
-
-@login_required(login_url='login')
-def order_delete(request, order_id):
-    order = Order.objects.get(id=order_id)
-    if not order.isComplete:
-        supps = order.supplyinorder_set.all()
-        for el in supps:
-            if el.hasSupply():
-                countInOrder = el.count_in_order
-                supp = el.supply
-                supp.countOnHold -= countInOrder
-                supp.save(update_fields=['countOnHold'])
-
-    if order.npdeliverycreateddetailinfo_set.exists():
-        # for delInfo in order.npdeliverycreateddetailinfo_set.all():
-        docrefs = order.npdeliverycreateddetailinfo_set.values_list('ref')
-        params = {
-              "apiKey": "[ВАШ КЛЮЧ]",
-              "modelName": "InternetDocument",
-              "calledMethod": "delete",
-              "methodProperties": {
-                    "DocumentRefs": docrefs
-                   }
-        }
-
-        data = requests.get('https://api.novaposhta.ua/v2.0/json/', data=json.dumps(params)).json()
-        print(data)
-
-    order.delete()
-    next = request.GET.get('next')
-    return HttpResponseRedirect(next)
-
-
-
 
 
 def _orders_list_queryset(qs):
@@ -1556,6 +1110,7 @@ def _orders_list_queryset(qs):
             'userCreated__groups',
             'related_preorders',
             Prefetch('statusnpparselfromdoucmentid_set', queryset=status_np_qs),
+            'npdeliverycreateddetailinfo_set',
         )
     )
 
@@ -1597,8 +1152,10 @@ def _orders_default_ordering():
         'isComplete',
         'dateToSend',
         Case(
+            # Exists, а не JOIN: із кількома накладними замовлення повторювалося б у списку
             When(
-                statusnpparselfromdoucmentid__status_code__in=_ORDER_NP_TRANSIT_STATUS_CODES,
+                Exists(StatusNPParselFromDoucmentID.objects.filter(
+                    for_order_id=OuterRef('pk'), status_code__in=_ORDER_NP_TRANSIT_STATUS_CODES)),
                 then=Value(0),
             ),
             default=Value(1),
@@ -1632,6 +1189,67 @@ def _orders_page_from_filtered(order_filtered, *, page_number=None, skip_paginat
     return orders_page
 
 
+ORDERS_FILTER_FIELDS = (
+    'isComplete',
+    'for_state_of_client',
+    'for_np_delivery_state',
+    'for_date_to_send',
+    'search_text',
+)
+
+
+def _orders_filter_data(request):
+    """Фільтри приходять формою (POST) або з адреси сторінки (GET)."""
+    return request.POST or request.GET or None
+
+
+def _orders_skip_pagination(data):
+    """Замовлення в роботі показуємо всі одразу, щоб їх можна було виділити разом."""
+    return bool(data) and (
+        data.get('isComplete') == '0' or data.get('for_date_to_send') in ('today', 'expired')
+    )
+
+
+def _orders_list_url(base_url, data, page_number=1):
+    """Адреса списку з поточними фільтрами: для рядка браузера і для ?next=."""
+    params = {key: data.get(key) for key in ORDERS_FILTER_FIELDS if data.get(key)}
+    if page_number > 1:
+        params['page'] = page_number
+    return f'{base_url}?{urlencode(params)}' if params else base_url
+
+
+def _orders_tabs(orders_qs, data, *, with_deadlines):
+    """Вкладки статусів із лічильниками (без урахування пошуку та інших фільтрів)."""
+    today = timezone.localdate()
+    pending = Q(isComplete=False)
+    counts = orders_qs.order_by().aggregate(
+        all=Count('pk', distinct=True),
+        pending=Count('pk', filter=pending, distinct=True),
+        today=Count('pk', filter=pending & Q(dateToSend=today), distinct=True),
+        expired=Count('pk', filter=pending & Q(dateToSend__lt=today), distinct=True),
+        sent=Count('pk', filter=Q(isComplete=True), distinct=True),
+    )
+    data = data or {}
+    current = (data.get('isComplete') or '', data.get('for_date_to_send') or '')
+    tabs = [('Всі', '', '', 'all', '')]
+    tabs.append(('В очікуванні', '0', '', 'pending', ''))
+    if with_deadlines:
+        tabs.append(('Відправити сьогодні', '', 'today', 'today', 'warn'))
+        tabs.append(('Прострочені', '', 'expired', 'expired', 'danger'))
+    tabs.append(('Відправлені', '1', '', 'sent', ''))
+    return [
+        {
+            'label': label,
+            'complete': complete,
+            'date': date,
+            'count': counts[key],
+            'tone': tone if counts[key] else '',
+            'active': current == (complete, date),
+        }
+        for label, complete, date, key, tone in tabs
+    ]
+
+
 @login_required(login_url='login')
 def orders(request):
     isClient = request.user.groups.filter(name='client').exists()
@@ -1646,9 +1264,11 @@ def orders(request):
     else:
         title = f'Всі замовлення. ({totalCount} шт.)'
 
-    orderFilter = OrderFilter(request.POST or None, queryset=ordersObj)
+    filter_data = _orders_filter_data(request)
+    orderFilter = OrderFilter(filter_data, queryset=ordersObj)
     order_filtered = orderFilter.qs
-    skip_pagination = bool(request.POST and request.POST.get('isComplete') == '0')
+    skip_pagination = _orders_skip_pagination(filter_data)
+    order_tabs = _orders_tabs(ordersObj, filter_data, with_deadlines=not isClient)
     orders = _orders_page_from_filtered(
         order_filtered,
         page_number=request.GET.get('page'),
@@ -1706,18 +1326,24 @@ def orders(request):
                 })
 
     if request.method == 'POST':
-        selected_orders = request.POST.getlist('register_print_buttons')
-        print("------ ", selected_orders, "-----------")
-        selected_ids = map(int, selected_orders)
-        fileteredOredrs = Order.objects.filter(pk__in=selected_ids)
-        for_orders_name_list = []
-        for ordr in fileteredOredrs:
-            ordrString = f'№{ordr.id} - {ordr.place}'
-            for_orders_name_list.append(ordrString)
-        documentsIdFromOrders = fileteredOredrs.values_list('npdeliverycreateddetailinfo__ref', flat=True)
+        # Вибір один на всі дії; для НП беремо з нього лише замовлення з накладною.
+        np_orders = []
+        documentsIdFromOrders = []
+        if 'print_choosed' in request.POST or 'add_to_register_choosed' in request.POST:
+            selected_ids = request.POST.getlist('register_exls_selected_buttons')
+            np_orders = list(orders_with_unsent_np_document(ordersObj.filter(pk__in=selected_ids)))
+            documentsIdFromOrders = list(
+                unsent_waybills().filter(for_order__in=np_orders)
+                .order_by('for_order_id', 'id').values_list('ref', flat=True)
+            )
+            if not documentsIdFromOrders:
+                no_documents_message = 'Серед вибраних замовлень немає накладних Нової Пошти, готових до відправки'
+                if 'print_choosed' in request.POST:
+                    return JsonResponse({'message': no_documents_message, 'status': 'warning'})
+                messages.info(request, no_documents_message)
+                return redirect('orders')
+        for_orders_name_list = [f'№{ordr.id} - {ordr.place}' for ordr in np_orders]
         listToStr = ','.join(map(str, documentsIdFromOrders))
-        print(listToStr)
-        print("------------------------------------------------list string np red")
         if 'remove_all_pinned_orders_action' in request.POST:
             if not (request.user.groups.filter(name='empl').exists() or request.user.is_staff):
                 return HttpResponseForbidden("You don't have permission to perform this action")
@@ -1806,6 +1432,7 @@ def orders(request):
                               {'title': title, 
                                'orders': orders, 
                                'orderFilter': orderFilter,
+                               'order_tabs': order_tabs,
                                'isOrders': True,
                                'totalCount': totalCount,
                                'isOrdersTab': True,
@@ -1818,6 +1445,7 @@ def orders(request):
                   {'title': title, 
                    'orders': orders, 
                    'orderFilter': orderFilter,
+                   'order_tabs': order_tabs,
                    'isOrders': True, 
                    'totalCount': totalCount,
                    'isOrdersTab': True, 
@@ -1825,6 +1453,85 @@ def orders(request):
                    'pinned_orders_exists': pinned_orders_exists, 
                    'is_more_then_one_order_exists_for_the_same_place': is_more_then_one_order_exists_for_the_same_place,
                    'uncomplete_orders_exists': uncomplete_orders_exists})
+
+
+def _save_collection_view_prefs(request, mode_field):
+    """Зберігає вибір вигляду/групування у AppSettings. Повертає оновлені налаштування."""
+    app_settings = request.user.get_app_settings()
+    changed = []
+
+    view_mode = request.POST.get('view_mode')
+    if view_mode in ORDERS_VIEW_MODE_VALUES and getattr(app_settings, mode_field) != view_mode:
+        setattr(app_settings, mode_field, view_mode)
+        changed.append(mode_field)
+
+    group_by = request.POST.get('group_by_status')
+    if group_by is not None:
+        group_by_bool = group_by in ('1', 'true', 'True', 'on')
+        if app_settings.orders_group_by_status != group_by_bool:
+            app_settings.orders_group_by_status = group_by_bool
+            changed.append('orders_group_by_status')
+
+    if changed:
+        app_settings.save(update_fields=changed)
+    return app_settings
+
+
+@login_required(login_url='login')
+@require_POST
+def orders_list_refresh(request):
+    """Перемикач вигляду списку замовлень: зберігає вибір і віддає список наново."""
+    app_settings = _save_collection_view_prefs(request, 'orders_view_mode')
+    ordersObj, _ = _orders_base_queryset(request.user)
+    base_url = reverse('orders')
+    client_id = request.POST.get('client_id')
+    if client_id and client_id.isdigit():
+        # Сторінка замовлень однієї організації: не підмішуємо решту.
+        ordersObj = ordersObj.filter(place_id=client_id).order_by('-id')
+        base_url = reverse('ordersForClient', args=[client_id])
+    order_filtered = OrderFilter(request.POST, queryset=ordersObj).qs
+    orders_page = _orders_page_from_filtered(
+        order_filtered,
+        page_number=request.POST.get('page'),
+        skip_pagination=_orders_skip_pagination(request.POST),
+    )
+    list_url = _orders_list_url(base_url, request.POST, getattr(orders_page, 'number', 1))
+    response = render(request, 'partials/orders/orders_panel.html', {
+        'orders': orders_page,
+        'orders_next_url': list_url,
+        'disable_order_confirmation_send_action': app_settings.disable_order_confirmation_send_action,
+    })
+    # Фільтри тримаємо в адресі: оновлення сторінки й повернення з деталей їх не губить.
+    response['HX-Replace-Url'] = list_url
+    return response
+
+
+@login_required(login_url='login')
+@require_POST
+def preorders_list_refresh(request):
+    """Те саме для передзамовлень: фільтри, вкладки, архів, сторінки й вигляд."""
+    _save_collection_view_prefs(request, 'preorders_view_mode')
+    is_archive = request.POST.get('archive_mode') == '1'
+    all_preorders, _ = _preorders_analytics_base_queryset(request.user)
+    orders = _preorders_list_queryset(request.user, is_archive=is_archive)
+    base_url = reverse('preorders')
+    client_id = request.POST.get('client_id')
+    if client_id and client_id.isdigit():
+        # Сторінка однієї організації: не підмішуємо решту.
+        all_preorders = all_preorders.filter(place_id=client_id)
+        orders = orders.filter(place_id=client_id)
+        base_url = reverse('agreementsForClient', args=[client_id])
+    page = _preorders_page(PreorderFilter(request.POST, queryset=orders).qs, request.POST.get('page'))
+    list_url = _preorders_list_url(base_url, request.POST, page.number)
+    response = render(request, 'partials/preorders/preorders_panel.html', {
+        'orders': page,
+        'orders_next_url': list_url,
+        'isArchiveChoosed': is_archive,
+    })
+    response['HX-Replace-Url'] = list_url
+    # Після видалення чи зміни статусу лічильники вкладок теж мають бути свіжі.
+    trigger_client_event(response, 'preordersCounts', {'counts': [tab['count'] for tab in _preorders_tabs(all_preorders)]})
+    return response
 
 
 @login_required(login_url='login')
@@ -1883,6 +1590,23 @@ def _preorders_list_queryset(user, *, is_archive):
     return qs.order_by('-isPinned', 'isComplete', 'state_priority', '-id')
 
 
+PREORDERS_PER_PAGE = 20
+
+
+def _preorders_page(queryset, page_number):
+    """Пагінація списку передзамовлень; select_related лише для сторінки, що рендериться."""
+    paginator = Paginator(queryset, PREORDERS_PER_PAGE)
+    page = paginator.get_page(page_number)
+    page_ids = [p.pk for p in page.object_list]
+    if page_ids:
+        by_id = {
+            p.pk: p
+            for p in _preorders_list_select_related(PreOrder.objects.filter(pk__in=page_ids))
+        }
+        page.object_list = [by_id[pk] for pk in page_ids if pk in by_id]
+    return page
+
+
 def _auto_close_completed_preorders(qs, *, staff_scope=False):
     if staff_scope:
         done_q = Q(state_of_delivery='Complete') | Q(state_of_delivery='Complete_Handle')
@@ -1891,37 +1615,109 @@ def _auto_close_completed_preorders(qs, *, staff_scope=False):
         qs.filter(state_of_delivery='Complete').update(isClosed=True, isComplete=True)
 
 
+PREORDERS_FILTER_FIELDS = (
+    'state_of_delivery',
+    'for_state_of_client',
+    'isPreorder',
+    'search_text',
+    'date_range_min',
+    'date_range_max',
+    'archive_mode',
+)
+
+PREORDERS_BULK_ACTIONS = (
+    'print_choosed',
+    'print_choosed_and_status_updated',
+    'mark_as_delivery_completed',
+    'set_is_closed',
+)
+
+
+def _preorders_list_url(base_url, data, page_number=1):
+    """Адреса списку з поточними фільтрами: для рядка браузера і для ?next=."""
+    params = [(key, value) for key in PREORDERS_FILTER_FIELDS for value in data.getlist(key) if value]
+    if page_number > 1:
+        params.append(('page', page_number))
+    return f'{base_url}?{urlencode(params)}' if params else base_url
+
+
+def _preorders_tabs(qs):
+    """Вкладки станів із лічильниками (без урахування пошуку та інших фільтрів)."""
+    counts = {
+        (row['isClosed'], row['state_of_delivery']): row['c']
+        for row in qs.order_by().values('isClosed', 'state_of_delivery').annotate(c=Count('pk', distinct=True))
+    }
+    tabs = [{
+        'label': 'Всі', 'state': '', 'archive': '',
+        'count': sum(count for (closed, _state), count in counts.items() if not closed),
+    }]
+    for state, label in (
+        ('awaiting_from_customer', 'Формуються'),
+        ('accepted_by_customer', 'Підтверджені'),
+        ('Awaiting', 'Замовлено у виробника'),
+        ('Partial', 'Частково поставлено'),
+    ):
+        tabs.append({'label': label, 'state': state, 'archive': '', 'count': counts.get((False, state), 0)})
+    tabs.append({
+        'label': 'Архів', 'state': '', 'archive': '1',
+        'count': sum(count for (closed, _state), count in counts.items() if closed),
+    })
+    return tabs
+
+
+def _preorders_bulk_allowed(user):
+    return user.is_staff or user.groups.filter(name='admin').exists()
+
+
+def _preorders_response(request, *, base_url, place=None):
+    """Спільна сторінка: усі передзамовлення або передзамовлення однієї організації."""
+    action = next((name for name in PREORDERS_BULK_ACTIONS if name in request.POST), None)
+    if action:
+        if not _preorders_bulk_allowed(request.user):
+            return HttpResponseForbidden("You don't have permission to perform this action")
+        selected = request.POST.getlist('xls_preorder_print_buttons')
+        if action == 'print_choosed':
+            return generate_list_of_xls_from_preorders_list(selected)
+        if action == 'print_choosed_and_status_updated':
+            return generate_list_of_xls_from_preorders_list(selected, True)
+        if action == 'mark_as_delivery_completed':
+            generate_list_of_xls_from_preorders_list(selected, False, True)
+        else:
+            generate_list_of_xls_from_preorders_list(selected, False, False, True)
+        return redirect(_preorders_list_url(base_url, request.POST))
+
+    data = request.POST or request.GET
+    is_client = request.user.groups.filter(name='client').exists()
+    is_archive = data.get('archive_mode') == '1'
+    all_preorders, _ = _preorders_analytics_base_queryset(request.user)
+    orders = _preorders_list_queryset(request.user, is_archive=is_archive)
+    if place:
+        all_preorders = all_preorders.filter(place=place)
+        orders = orders.filter(place=place)
+    elif not is_archive:
+        _auto_close_completed_preorders(orders, staff_scope=not is_client)
+
+    preorder_filter = PreorderFilter(data, queryset=orders)
+    context = {
+        'title': 'Передзамовлення',
+        'isArchiveChoosed': is_archive,
+        'orders': _preorders_page(preorder_filter.qs, request.GET.get('page')),
+        'preorderFilter': preorder_filter,
+        'preorder_tabs': _preorders_tabs(all_preorders),
+        'preorders_bulk_allowed': _preorders_bulk_allowed(request.user),
+        'selected_states': data.getlist('state_of_delivery'),
+        'date_from': data.get('date_range_min', ''),
+        'date_to': data.get('date_range_max', ''),
+        'isPreordersTab': True,
+    }
+    if place:
+        context.update({'fromClientList': True, 'client_id': place.pk, 'client_place': place})
+    return render(request, 'supplies/orders/preorders.html', context)
+
+
 @login_required(login_url='login')
 def preorders(request):
-    isArchiveChoosed = 'get_archive_preorders' in request.POST
-    isClient = request.user.groups.filter(name='client').exists()
-
-    orders = _preorders_list_queryset(request.user, is_archive=isArchiveChoosed)
-    if not isArchiveChoosed:
-        _auto_close_completed_preorders(orders, staff_scope=not isClient)
-
-    if isClient:
-        title = f'Всі передзамовлення для {request.user.first_name} {request.user.last_name}'
-    else:
-        title = 'Всі передзамовлення'
-
-    preorderFilter = PreorderFilter(request.POST, queryset=orders)
-    orders = _preorders_list_select_related(preorderFilter.qs)
-
-    if request.method == 'POST':
-        selected_orders = request.POST.getlist('xls_preorder_print_buttons')
-        if 'print_choosed' in request.POST:
-            return generate_list_of_xls_from_preorders_list(selected_orders)
-        if 'print_choosed_and_status_updated' in request.POST:
-            return generate_list_of_xls_from_preorders_list(selected_orders, True)
-        if 'mark_as_delivery_completed' in request.POST:
-            generate_list_of_xls_from_preorders_list(selected_orders, False, True)
-        if 'set_is_closed' in request.POST:
-            generate_list_of_xls_from_preorders_list(selected_orders, False, False, True)
-
-    return render(request, 'supplies/orders/preorders.html',
-                  {'title': title, 'isArchiveChoosed': isArchiveChoosed, 'orders': orders, 'preorderFilter': preorderFilter, 'isOrders': False,
-                   'isPreordersTab': True})
+    return _preorders_response(request, base_url=reverse('preorders'))
 
 
 @login_required(login_url='login')
@@ -1938,42 +1734,22 @@ def preorders_analytics(request):
 
 
 @login_required(login_url='login')
-def delete_preorder_sup_in_preorder_cart(request, sup_id, order_id):
-    print(order_id)
-    print(sup_id)
-    preorderInCart = PreorderInCart.objects.get(id=order_id)
-    sup = preorderInCart.supplyinpreorderincart_set.get(id=sup_id)
-    sup.delete()
-    supplies = preorderInCart.supplyinpreorderincart_set.all()
-    if supplies.count() == 0:
-        preorderInCart.delete()
-    supDict = {}
-    for d in supplies:
-        t = supDict.setdefault(d.general_supply.category, [])
-        t.append(d)
-
-    return render(request, 'partials/preorders/preorders_cart_list.html',
-                  {'supDict': supDict, 'order': preorderInCart})
-
-
-
-@login_required(login_url='login')
+@require_http_methods(['DELETE', 'POST'])
 def deletePreorder(request, order_id):
-    objTodelete = PreOrder.objects.get(id=order_id)
-    objTodelete.delete()
-    isClient = request.user.groups.filter(name='client').exists()
-    if isClient:
-        orders = _preorders_list_select_related(
-            PreOrder.objects.filter(place__user=request.user).order_by('-id')
-        )
-    else:
-        orders = _preorders_list_select_related(PreOrder.objects.all().order_by('-id'))
-
-    return render(request, 'partials/preorders/preorders-list.html',
-                  {'orders': orders})
+    # Ті самі умови, за яких на картці є кнопка видалення.
+    available, _ = _preorders_analytics_base_queryset(request.user)
+    preorder = get_object_or_404(
+        available, pk=order_id, isClosed=False,
+        state_of_delivery__in=('awaiting_from_customer', 'accepted_by_customer'),
+    )
+    preorder.delete()
+    response = HttpResponse(status=200)
+    trigger_client_event(response, 'preordersChanged', {})  # список оновиться з тими самими фільтрами
+    return response
 
 
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'order_id')
 def updatePreorderStatus(request, order_id):
     order = _preorders_list_select_related(PreOrder.objects.filter(pk=order_id)).get()
 
@@ -1982,10 +1758,7 @@ def updatePreorderStatus(request, order_id):
     order.dateSent = timezone.now().date()
     order.save()
 
-    if request.user_agent.is_mobile:
-        return render(request, 'supplies_mobile/preorder_cell.html', {'order': order})
-    else:
-        return render(request, 'partials/preorders/preorder_preview_cell.html', {'order': order})
+    return render(request, 'partials/preorders/preorder_preview_cell.html', {'order': order})
 
 @login_required(login_url='login')
 def updatePreorderStatusPinned(request, order_id):
@@ -1998,10 +1771,7 @@ def updatePreorderStatusPinned(request, order_id):
     order.isPinned = is_pinned_bool
     order.save(update_fields=['isPinned'])
     
-    if request.user_agent.is_mobile:
-        return render(request, 'supplies_mobile/preorder_cell.html', {'order': order})
-    else:
-        return render(request, 'partials/preorders/preorder_preview_cell.html', {'order': order})
+    return render(request, 'partials/preorders/preorder_preview_cell.html', {'order': order})
 
 def updateOrderPinnedStatus(request, order_id):
     if not (request.user.groups.filter(name='empl').exists() or request.user.is_staff):
@@ -2016,11 +1786,7 @@ def updateOrderPinnedStatus(request, order_id):
     order.isPinned = is_pinned_bool
     order.save(update_fields=['isPinned'])
     # Check if user agent is mobile
-    if request.user_agent.is_mobile:
-        template = 'supplies_mobile/order_cell.html'
-    else:
-        template = 'partials/orders/order_preview_cel.html'
-    return render(request, template, {'order': order})
+    return render(request, 'partials/orders/order_preview_cel.html', {'order': order})
 
 def update_order_status_core(order_id_or_obj, user):
     # Check if the first parameter is an Order object or an ID
@@ -2083,8 +1849,9 @@ def update_order_status_core(order_id_or_obj, user):
                             supply_in_booked_order.save(
                                 update_fields=['countOnHold', 'count_in_order'])
                 except SupplyInBookedOrder.DoesNotExist:
-                    # If the booked order doesn't exist, just continue with the next item
-                    continue
+                    # Партію вибрано повністю: разом із нею видалилося й бронювання.
+                    # Поставку в передзамовленні нижче все одно треба зарахувати.
+                    pass
 
                 try:
                     if el.supply_in_preorder:
@@ -2134,6 +1901,7 @@ def update_order_status_core(order_id_or_obj, user):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 def orderUpdateStatus(request, order_id):
     try:
         order = Order.objects.get(id=order_id)
@@ -2146,13 +1914,7 @@ def orderUpdateStatus(request, order_id):
         if order is None:
             raise ValueError('Замовлення не знайдено після оновлення')
         
-        user_agent = get_user_agent(request)
-        if user_agent.is_mobile:
-            template = 'supplies_mobile/order_cell.html'
-        else:
-            template = 'partials/orders/order_preview_cel.html'
-
-        return render(request, template, {'order': order})
+        return render(request, 'partials/orders/order_preview_cel.html', {'order': order})
     except Exception as e:
         # Return error response with status code 400
         return JsonResponse({
@@ -2162,34 +1924,35 @@ def orderUpdateStatus(request, order_id):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def ordersForClient(request, client_id):
     place = get_object_or_404(Place, pk=client_id)
     orders = place.order_set.all().order_by('-id')
-    orderFilter = OrderFilter(request.GET, queryset=orders)
+    filter_data = _orders_filter_data(request)
+    orderFilter = OrderFilter(filter_data, queryset=orders)
     order_filtered = orderFilter.qs
-    paginator = Paginator(order_filtered, 20)
-    page_number = request.GET.get('page')
-    orders_page = paginator.get_page(page_number)
-    page_ids = [o.pk for o in orders_page.object_list]
-    if page_ids:
-        annotated_by_id = {
-            o.pk: o for o in _orders_list_queryset(Order.objects.filter(pk__in=page_ids))
-        }
-        orders_page.object_list = [annotated_by_id[pk] for pk in page_ids if pk in annotated_by_id]
+    orders_page = _orders_page_from_filtered(
+        order_filtered,
+        page_number=request.GET.get('page'),
+        skip_pagination=_orders_skip_pagination(filter_data),
+    )
     title = f'Всі замовлення для клієнта: \n {place.name}, {place.city_ref.name}'
-    if not order_filtered.exists():
+    if not orders.exists():
         title = f'В клієнта "{place.name}, {place.city_ref.name}" ще немає замовлень'
 
     return render(request, 'supplies/orders/orders_new.html', {
         'title': title,
         'orders': orders_page,
         'orderFilter': orderFilter,
+        'order_tabs': _orders_tabs(orders, filter_data, with_deadlines=not request.user.isClient()),
+        'client_place': place,
         'isClients': True,
         'client_id': client_id,
     })
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def orders_for_client_analytics(request, client_id):
     place = get_object_or_404(Place, pk=client_id)
     orders = place.order_set.all().order_by('-id')
@@ -2202,38 +1965,14 @@ def orders_for_client_analytics(request, client_id):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def agreementsForClient(request, client_id):
-    place = get_object_or_404(Place, pk=client_id)
-    title = f'Всі передзамовлення для клієнта: \n {place.name}, {place.city_ref.name}'
-    isArchiveChoosed = 'get_archive_preorders' in request.POST
-    if isArchiveChoosed:
-        orders = place.preorder_set.filter(isClosed=True).order_by('-state_of_delivery', '-id')
-    else:
-        orders = _preorder_state_priority_qs(
-            place.preorder_set.filter(isClosed=False)
-        ).order_by('isComplete', 'state_priority', '-id')
-
-    preorderFilter = PreorderFilter(request.GET, queryset=orders)
-    orders = _preorders_list_select_related(preorderFilter.qs)
-
-    if request.method == 'POST':
-        selected_orders = request.POST.getlist('xls_preorder_print_buttons')
-        if 'print_choosed' in request.POST:
-            return generate_list_of_xls_from_preorders_list(selected_orders)
-        if 'print_choosed_and_status_updated' in request.POST:
-            return generate_list_of_xls_from_preorders_list(selected_orders, True)
-        if 'mark_as_delivery_completed' in request.POST:
-            generate_list_of_xls_from_preorders_list(selected_orders, False, True)
-
-    return render(request, 'supplies/orders/preorders.html',
-           {'title': title, 'orders': orders, 'preorderFilter': preorderFilter,
-            'isOrders': True,
-            'isArchiveChoosed': isArchiveChoosed,
-            'isPreordersTab': True, 'fromClientList': True,
-            'client_id': client_id})
+    place = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
+    return _preorders_response(request, base_url=reverse('agreementsForClient', args=[client_id]), place=place)
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def agreements_for_client_analytics(request, client_id):
     place = get_object_or_404(Place, pk=client_id)
     preorderFilter = PreorderFilter(request.GET, queryset=place.preorder_set.all())
@@ -2245,138 +1984,126 @@ def agreements_for_client_analytics(request, client_id):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def devicesForClient(request, client_id):
     place = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
-    devices = devices_list_queryset(place.device_set.all())
-    title = f'Всі прилади для клієнта: \n {place.name}, {place.city_ref.name}'
-    if not devices:
-        title = f'В клієнта "{place.name}, {place.city_ref.name}" ще немає замовлень'
-
-    return render(request, 'supplies/devices/devices.html',
-                  {'title': title, 'devices': devices, 'isClients': True})
+    return render(request, 'supplies/devices/devices.html', {
+        'title': 'Прилади',
+        'place': place,
+        'devices': devices_list_queryset(place.device_set.order_by('-id')),
+    })
 
 
+@login_required(login_url='login')
 def devicesList(request):
-    devices = devices_list_queryset(Device.objects.all().order_by('-id'))
-    devFilters = DeviceFilter(request.GET, queryset=devices)
-    devices = devFilters.qs
-    title = f'Вcі прилади'
-    return render(request, 'supplies/devices/devices.html',
-                  {'title': title, 'devices': devices, 'filter': devFilters,
-                   'isDevices': True})
+    device_filter = DeviceFilter(request.GET, queryset=visible_to(request.user, Device.objects.order_by('-id')))
+    return render(request, 'supplies/devices/devices.html', {
+        'title': 'Прилади',
+        'devices': devices_list_queryset(device_filter.qs),
+        'filter': device_filter,
+        'filter_query': request.GET.urlencode(),
+        'is_filtered': any(request.GET.get(name) for name in ('q', 'in_city', 'in_place', 'general_device')),
+    })
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def serviceNotesForClient(request, client_id):
-    form = ServiceNoteForm()
-    if request.method == 'POST':
-        form = ServiceNoteForm(request.POST)
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.from_user = CustomUser.objects.get(pk=request.user.id)
-            obj.save()
-            return HttpResponseRedirect(request.path_info)
-
     place = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
-    serviceNotes = servicenotes_list_queryset(place.servicenote_set.all())
-    title = f'Всі сервісні замітки для клієнта: \n {place.name}, {place.city}'
-    return render(request, 'supplies/service/serviceNotes.html',
-                  {'title': title, 'serviceNotes': serviceNotes, 'form': form,
-                   'isClients': True})
+    return render(request, 'supplies/service/serviceNotes.html', {
+        'title': 'Сервісні записи',
+        'place': place,
+        'notes': Paginator(
+            servicenotes_list_queryset(place.servicenote_set.order_by('-id')), 30).get_page(request.GET.get('page')),
+    })
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'engineer'])
+@translation.override('uk')
 def createNote(request):
-    form = ServiceNoteForm()
-    # form.fields.pop("for_place")
-    if request.method == 'POST':
-        form = ServiceNoteForm(request.POST)
-
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.from_user = CustomUser.objects.get(pk=request.user.id)
-            obj.save()
-            return redirect('/serviceNotes')
-    return render(request, 'supplies/service/createNote.html',
-                  {'title': f'Створити новий запис', 'form': form,
-                   'isService': True})
+    form = ServiceNoteForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        form.instance.from_user = request.user
+        form.save()
+        return redirect('/serviceNotes')
+    return _form_page(request, 'Новий сервісний запис', form, '/serviceNotes')
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'engineer'])
+@translation.override('uk')
 def createNote_for_client(request, client_id):
-    client = Place.objects.get(id=client_id)
-    form = ServiceNoteForm(initial={'for_place': client})
-    # form.fields.pop("for_place")
-
-    if request.method == 'POST':
-        form = ServiceNoteForm(request.POST, initial={'for_place': client})
-
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.from_user = CustomUser.objects.get(pk=request.user.id)
-            obj.for_place = client
-            obj.save()
-            return redirect('/serviceNotes')
-    return render(request, 'supplies/service/createNote.html',
-                  {'title': f'Створити новий запис', 'form': form,
-                   'isHiddenPlace': True})
+    client = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
+    is_modal = 'modal' in request.GET
+    form = ServiceNoteForm(request.POST if request.method == 'POST' else None)
+    form.fields.pop('for_place')  # клієнт відомий з адреси
+    if request.method == 'POST' and form.is_valid():
+        form.instance.from_user = request.user
+        form.instance.for_place = client
+        form.save()
+        if is_modal:
+            return _client_card_response(request, client)
+        return redirect('/serviceNotes')
+    if is_modal:
+        return _modal_form(request, form, 'Додати сервісну замітку', str(client))
+    return _form_page(request, 'Новий сервісний запис', form, '/serviceNotes', place=client)
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'engineer'])
+@translation.override('uk')
 def updateNote(request, note_id):
-    note = ServiceNote.objects.get(id=note_id)
-    form = ServiceNoteForm(instance=note)
-    if request.method == 'POST':
-        form = ServiceNoteForm(request.POST, instance=note)
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.from_user = CustomUser.objects.get(pk=request.user.id)
-            obj.save()
-            return redirect('/serviceNotes')
+    """Редагує лише автор: його імʼя лишається під записом."""
+    note = get_object_or_404(ServiceNote, pk=note_id)
+    if note.from_user_id != request.user.id:
+        raise PermissionDenied
+    form = ServiceNoteForm(request.POST or None, instance=note)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('/serviceNotes')
+    return _form_page(request, f'Сервісний запис №{note_id}', form, '/serviceNotes')
 
-    return render(request, 'supplies/service/createNote.html',
-                  {'title': f'Редагувати запис №{note_id}', 'form': form,
-                   'isService': True})
+
+def _form_page(request, title, form, back_url, place=None):
+    return render(request, 'supplies/base/form_page.html', {
+        'title': title, 'form': form, 'back_url': back_url, 'place': place})
+
+
+def _modal_form(request, form, title, subtitle, **extra):
+    """Вікно з формою (static/js/modal.js). Форма з помилками повертається в те саме вікно."""
+    return render(request, 'partials/modals/form.html', {
+        'form': form, 'modal_title': title, 'subtitle': subtitle, **extra})
+
+
+def _supply_row_response(request, general_supply):
+    """Свіжий рядок товару на складі після збереження у вікні."""
+    mobile = get_user_agent(request).is_mobile
+    html = render_to_string(f"partials/supplies/supply_row{'_mobile' if mobile else ''}.html", {
+        'el': GeneralSupply.objects.get(pk=general_supply.pk), 'request': request})
+    return JsonResponse({'html': html, 'generalSuppId': general_supply.pk, 'success': True})
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
+@translation.override('uk')
 def updateSupply(request, supp_id):
-    note = Supply.objects.get(id=supp_id)
-    generalSupp = note.general_supply
-    form = SupplyForm(instance=note)
-    if request.method == 'POST':
-        next = request.POST.get('next')
-        if 'save' in request.POST:
-            form = SupplyForm(request.POST, instance=note)
-            if form.is_valid():
-                obj = form.save(commit=False)
-                obj.save()
-        elif 'delete' in request.POST:
-            note.delete()
-        
-        user_agent = get_user_agent(request)
-        if user_agent.is_mobile:
-                template = 'partials/supplies/supply_row_mobile.html'
-        else:
-                template = 'partials/supplies/supply_row.html'
-        html = render_to_string(template, {
-            'el': generalSupp,
-            'request': request
-        })
-        return JsonResponse({
-            'html': html,
-            'generalSuppId': generalSupp.id,
-            'success': True
-        })
+    lot = get_object_or_404(Supply.objects.select_related('general_supply'), id=supp_id)
+    general_supply = lot.general_supply
+    title = f'LOT {lot.supplyLot}' if lot.supplyLot else 'LOT без номера'
+    if request.method == 'POST' and 'delete' in request.POST:
+        lot.delete()
+        return _supply_row_response(request, general_supply)
+    form = SupplyForm(request.POST if request.method == 'POST' else None, instance=lot)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return _supply_row_response(request, general_supply)
 
-    return render(request, 'supplies/supplies/update_supply.html',
-                  {'form': form,
-                   'title': 'Редагувати LOT товара',
-                   'suppId': supp_id, 'editMode': True, 'generalSupp': generalSupp})
+    booked = lot.supplyinbookedorder_set.aggregate(total=Sum('count_in_order'))['total']
+    return _modal_form(
+        request, form, 'Редагувати LOT', general_supply.name,
+        delete_confirm=f'Видалити {title} зі складу?' + (
+            f' Разом із ним зникне бронювання: {booked} шт.' if booked else ''))
 
 
 @login_required(login_url='login')
@@ -2481,44 +2208,40 @@ def addSupplyToExistPreOrderGeneral(request, supp_id):
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
+@translation.override('uk')
 def updateGeneralSupply(request, supp_id):
-    supp = GeneralSupply.objects.get(id=supp_id)
-    form = NewGeneralSupplyForm(instance=supp)
-    if request.method == 'POST':
-        next = request.POST.get('next')
-        if 'save' in request.POST:
-            form = NewGeneralSupplyForm(request.POST, request.FILES, instance=supp)
-            if form.is_valid():
-                # obj = form.save(commit=False)
-                # obj.from_user = User.objects.get(pk=request.user.id)
-                form.save()
-                next = request.POST.get('next')
-            user_agent = get_user_agent(request)
-            if user_agent.is_mobile:
-                 template = 'partials/supplies/supply_row_mobile.html'
-            else:
-                 template = 'partials/supplies/supply_row.html'
-            html = render_to_string(template, {
-            'el': supp,
-            'request': request
-        })
-            return JsonResponse({
-            'html': html,
-            'success': True
-        })    
+    supply = get_object_or_404(GeneralSupply, id=supp_id)
+    name = supply.name
+    if request.method == 'POST' and 'delete' in request.POST:
+        supply.delete()
+        return JsonResponse({'success': True})
+    form = NewGeneralSupplyForm(
+        request.POST if request.method == 'POST' else None, request.FILES or None, instance=supply)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return _supply_row_response(request, supply)
 
-        elif 'delete' in request.POST:
-            supp.delete()
-            return JsonResponse({'success': True})
+    lost = [f'{label}: {count}' for label, count in (
+        ('LOT на складі', supply.general.count()),
+        ('бронювання', supply.supplyinbookedorder_set.count()),
+        ('рядки в поставках', supply.deliverysupplyincart_set.count())) if count]
+    return _modal_form(
+        request, form, 'Редагувати товар', name,
+        delete_confirm=f'Видалити товар «{name}»?' + (f' Разом із ним зникнуть: {", ".join(lost)}.' if lost else ''))
 
-    return render(request, 'supplies/supplies/update_supply.html',
-                  {'title': 'Редагувати назву товара', 'form': form, 'generalSupp': supp})
+
+def _referer_path(request, default='/'):
+    """Сторінка, з якої відкрили вікно: саме на неї, а не на вміст вікна, веде кнопка «назад»."""
+    came_from = urlparse(request.META.get('HTTP_REFERER') or '')
+    if came_from.netloc != request.get_host():
+        return default
+    return came_from.path + (f'?{came_from.query}' if came_from.query else '')
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
 def history_for_supply(request, supp_id):
-    generalSupp = GeneralSupply.objects.select_related('category').get(id=supp_id)
+    generalSupp = get_object_or_404(GeneralSupply.objects.select_related('category'), id=supp_id)
     # supplies = generalSupp.supplyforhistory_set.all().order_by('-id')
     in_orders = (
         generalSupp.inGeneralSupp.all()
@@ -2549,7 +2272,7 @@ def history_for_supply(request, supp_id):
     total_count_in_booked_sup = in_booked_sup.aggregate(total_count=Sum('count_in_order'))['total_count']
 
     return render(request, 'supplies/supplies/history_for_supply_list.html',
-                  {'generalSupp': generalSupp,
+                  {'generalSupp': generalSupp, 'back_url': _referer_path(request),
                    'supplies': in_orders,
                    'in_preorders': in_preorders,
                    'in_deliveries': in_deliveries,
@@ -2563,45 +2286,27 @@ def history_for_supply(request, supp_id):
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
+@translation.override('uk')
 def addNewLotforSupply(request, supp_id):
-    form = SupplyForm()
-    generalSupp = GeneralSupply.objects.get(id=supp_id)
-    if request.method == 'POST':
-        form = SupplyForm(request.POST)
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.general_supply = generalSupp
-            obj.category = generalSupp.category
-            obj.name = generalSupp.name
-            obj.ref = generalSupp.ref
-            next = request.POST.get('next')
-
-            lot = form.cleaned_data['supplyLot']
-            count = form.cleaned_data['count']
-            expiredDate = form.cleaned_data['expiredDate']
-            try:
-                supIfExist = generalSupp.general.get(supplyLot=lot, expiredDate=expiredDate)
-                supIfExist.count += count
-                supIfExist.save()
-
-            except:
-                obj.save()
-
-            user_agent = get_user_agent(request)
-            if user_agent.is_mobile:
-                 template = 'partials/supplies/supply_row_mobile.html'
+    general_supply = get_object_or_404(GeneralSupply, id=supp_id)
+    form = SupplyForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        lot = form.save(commit=False)
+        with transaction.atomic():
+            # такий самий LOT із тим самим терміном не дублюється — додається кількість
+            same = general_supply.general.select_for_update().filter(
+                supplyLot=lot.supplyLot, expiredDate=lot.expiredDate).first()
+            if same:
+                same.count = (same.count or 0) + lot.count
+                same.save()
             else:
-                 template = 'partials/supplies/supply_row.html'
-            html = render_to_string(template, {
-            'el': generalSupp,
-            'request': request
-        })
-            return JsonResponse({
-            'html': html,
-            'success': True
-        })
-    return render(request, 'supplies/supplies/create_new_lot_modal.html',
-                  {'form': form, 'generalSupp': generalSupp})
+                lot.general_supply = general_supply
+                lot.category = general_supply.category
+                lot.name = general_supply.name
+                lot.ref = general_supply.ref
+                lot.save()
+        return _supply_row_response(request, general_supply)
+    return _modal_form(request, form, 'Додати LOT', general_supply.name)
 
 
 @login_required(login_url='login')
@@ -2623,36 +2328,114 @@ def addgeneralSupply(request):
             # form.save()
             return redirect('/')
 
-    return render(request, 'supplies/supplies/createSupply.html',
-                  {'title': f'Додати новий товар', 'form': form})
+    return _form_page(request, 'Новий товар', form, '/')
+
+
+# ---------- довідники: міста й категорії ----------
+
+def _city_rows(**filters):
+    """Міста з кількістю записів, які зникнуть разом із містом."""
+    cities = City.objects.filter(**filters).annotate(
+        places=related_count_subquery(Place, 'city_ref'),
+        devices=related_count_subquery(Device, 'in_city'),
+        orders=related_count_subquery(Order, 'place__city_ref'),
+        preorders=related_count_subquery(PreOrder, 'place__city_ref'),
+    ).order_by('name')
+    for city in cities:
+        city.counts = [
+            ('Клієнти', city.places, f'/clientsInfo?city_ref={city.id}'),
+            ('Прилади', city.devices, f'/allDevices/?in_city={city.id}'),
+            ('Замовлення', city.orders, ''), ('Передзамовлення', city.preorders, '')]
+    return sorted(cities, key=lambda row: uk_sort_key(row.name))
+
+
+def _category_rows(**filters):
+    """Категорії з кількістю записів, які зникнуть разом із категорією."""
+    categories = Category.objects.filter(**filters).annotate(
+        names=related_count_subquery(GeneralSupply, 'category'),
+        in_orders=related_count_subquery(SupplyInOrder, 'generalSupply__category'),
+        in_preorders=related_count_subquery(SupplyInPreorder, 'generalSupply__category'),
+    ).order_by('name')
+    lots = defaultdict(int)
+    for own, by_name in Supply.objects.values_list('category_id', 'general_supply__category_id'):
+        for category_id in {own, by_name}:
+            lots[category_id] += 1
+    for category in categories:
+        category.counts = [
+            ('Назви товарів', category.names, f'/?category={category.id}'),
+            ('Партії на складі', lots[category.id], ''),
+            ('У замовленнях', category.in_orders, ''), ('У передзамовленнях', category.in_preorders, '')]
+    return sorted(categories, key=lambda row: uk_sort_key(row.name))
+
+
+DIRECTORIES = {
+    'city': {
+        'form': NewCityForm, 'rows': _city_rows, 'title': 'Міста', 'add_title': 'Нове місто', 'page': 'add-new-city',
+        'update': 'update-city', 'delete': 'delete-city', 'added': 'Місто «{}» додано',
+        'warning': 'Разом із містом назавжди зникають його клієнти з працівниками, замовленнями, '
+                   'передзамовленнями, сервісними записами та приладами.',
+    },
+    'category': {
+        'form': NewCategoryForm, 'rows': _category_rows, 'title': 'Категорії товарів', 'add_title': 'Нова категорія',
+        'page': 'add-new-supply-category', 'update': 'update-supply-category', 'delete': 'delete-supply-category',
+        'added': 'Категорію «{}» додано',
+        'warning': 'Разом із категорією назавжди зникають її назви товарів, партії на складі '
+                   'та рядки цих товарів у замовленнях і передзамовленнях.',
+    },
+}
+
+
+def _directory_page(request, kind):
+    directory = DIRECTORIES[kind]
+    form = directory['form'](request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        messages.success(request, directory['added'].format(form.save().name))
+        return redirect(directory['page'])
+    return render(request, 'supplies/supplies/directory.html', {
+        'title': directory['title'], 'directory': directory, 'form': form, 'rows': directory['rows']()})
+
+
+def _directory_update(request, kind, pk):
+    directory = DIRECTORIES[kind]
+    form_class = directory['form']
+    item = get_object_or_404(form_class._meta.model, pk=pk)
+    form = form_class(request.POST, instance=item)
+    context = {'directory': directory}
+    if form.is_valid():
+        form.save()
+        context['saved'] = True
+    else:
+        context.update(error=form.errors['name'][0], typed=request.POST.get('name', ''))
+    return render(request, 'partials/supplies/directory_row.html', {
+        **context, 'row': directory['rows'](pk=pk)[0]})
+
+
+def _directory_delete(request, kind, pk, cascade):
+    """Непорожній запис видаляється лише з підтвердженням: поле confirm = його назва."""
+    rows = DIRECTORIES[kind]['rows'](pk=pk)
+    if not rows:
+        raise Http404
+    row = rows[0]
+    has_records = any(count for _, count, _ in row.counts)
+    if has_records and request.POST.get('confirm', '').strip() != (row.name or '').strip():
+        return JsonResponse({'error': 'Назва не збігається. Нічого не видалено.'}, status=409)
+    cascade(row)
+    return JsonResponse({'ok': True})
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
+@translation.override('uk')
 def addNewCity(request):
-    form = NewCityForm()
-    if request.method == 'POST':
-        form = NewCityForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Місто додано')
-            return redirect('add-new-city')
-
-    cities = City.objects.annotate(
-        place_count=Count('place', distinct=True),
-    ).order_by('name')
-    for city in cities:
-        city.device_count = Device.objects.filter(in_city_id=city.id).count()
-    return render(request, 'supplies/supplies/add_city.html', {
-        'title': 'Міста',
-        'form': form,
-        'cities': cities})
+    return _directory_page(request, 'city')
 
 
-def _annotate_city_counts(city):
-    city.place_count = Place.objects.filter(city_ref=city).count()
-    city.device_count = Device.objects.filter(in_city=city).count()
-    return city
+@require_POST
+@login_required(login_url='login')
+@allowed_users(allowed_roles=['admin', 'empl'])
+@translation.override('uk')
+def update_city(request, city_id):
+    return _directory_update(request, 'city', city_id)
 
 
 def _cascade_delete_city(city):
@@ -2661,69 +2444,27 @@ def _cascade_delete_city(city):
     city.delete()
 
 
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def update_city(request, city_id):
-    city = get_object_or_404(City, id=city_id)
-    name = (request.POST.get('name') or '').strip()
-    if name:
-        city.name = name
-        city.save()
-    return render(request, 'partials/supplies/city_row.html', {
-        'city': _annotate_city_counts(city)})
-
-
+@require_POST
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
 @transaction.atomic
 def delete_city(request, city_id):
-    city = get_object_or_404(City, id=city_id)
-    _cascade_delete_city(city)
-    return HttpResponse('')
+    return _directory_delete(request, 'city', city_id, _cascade_delete_city)
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
+@translation.override('uk')
 def addNewCategory(request):
-    form = NewCategoryForm()
-    if request.method == 'POST':
-        form = NewCategoryForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Категорію додано')
-            return redirect('add-new-supply-category')
-
-    categories = Category.objects.annotate(
-        general_supply_count=Count('generalsupply', distinct=True),
-    ).order_by('name')
-    for category in categories:
-        category.supply_lot_count = Supply.objects.filter(
-            Q(category_id=category.id) | Q(general_supply__category_id=category.id)
-        ).distinct().count()
-    return render(request, 'supplies/supplies/add_supply_category.html', {
-        'title': 'Категорії товарів',
-        'form': form,
-        'categories': categories})
+    return _directory_page(request, 'category')
 
 
-def _annotate_category_counts(category):
-    category.general_supply_count = GeneralSupply.objects.filter(category=category).count()
-    category.supply_lot_count = Supply.objects.filter(
-        Q(category_id=category.id) | Q(general_supply__category_id=category.id)
-    ).distinct().count()
-    return category
-
-
+@require_POST
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
+@translation.override('uk')
 def update_supply_category(request, category_id):
-    category = get_object_or_404(Category, id=category_id)
-    name = (request.POST.get('name') or '').strip()
-    if name:
-        category.name = name
-        category.save()
-    return render(request, 'partials/supplies/category_row.html', {
-        'category': _annotate_category_counts(category)})
+    return _directory_update(request, 'category', category_id)
 
 
 def _cascade_delete_category(category):
@@ -2739,29 +2480,35 @@ def _cascade_delete_category(category):
     category.delete()
 
 
+@require_POST
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
 @transaction.atomic
 def delete_supply_category(request, category_id):
-    category = get_object_or_404(Category, id=category_id)
-    _cascade_delete_category(category)
-    return HttpResponse('')
+    return _directory_delete(request, 'category', category_id, _cascade_delete_category)
 
 
-
-@login_required(login_url='login')
+@team_only
+@translation.override('uk')
 def addgeneralSupplyOnly(request):
-    form = NewGeneralSupplyForm()
-    if request.method == 'POST':
-        form = NewGeneralSupplyForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Назву товару додано')
-            return redirect('add-general-supply')
+    """Нова назва товару. Якщо REF або SMN уже є, просить підтвердити: з дублем сканер не визначить товар."""
+    form = NewGeneralSupplyForm(request.POST or None, request.FILES or None, initial={
+        'category': request.GET.get('category')})
+    same = []
+    if request.method == 'POST' and form.is_valid():
+        match = Q()
+        for name in ('ref', 'SMN_code'):
+            if form.cleaned_data[name]:
+                match |= Q(**{f'{name}__iexact': form.cleaned_data[name]})
+        if match and 'allow_same' not in request.POST:
+            same = list(GeneralSupply.objects.select_related('category').filter(match).order_by('id')[:10])
+        if not same:
+            supply = form.save()
+            messages.success(request, f'Товар «{supply.name}» додано')
+            return redirect(f"{reverse('add-general-supply')}?category={supply.category_id}")
 
     return render(request, 'supplies/supplies/add_general_supply.html', {
-        'title': 'Назви товарів',
-        'form': form})
+        'title': 'Нова назва товару', 'form': form, 'same': same})
 
 
 ADD_CLIENT_TEMPLATE = 'supplies/clients/add_client.html'
@@ -2769,12 +2516,13 @@ ADD_CLIENT_TEMPLATE = 'supplies/clients/add_client.html'
 
 def _render_add_client_page(request, form):
     return render(request, ADD_CLIENT_TEMPLATE, {
-        'title': 'Додати нового клієнта',
+        'title': 'Новий клієнт',
         'form': form})
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
+@translation.override('uk')
 def addNewClient(request):
     form = CreateClientForm(request.POST or None)
 
@@ -2786,7 +2534,8 @@ def addNewClient(request):
         organization_code = form.cleaned_data['organization_code']
         isPrivatePlace = form.cleaned_data['isPrivatePlace']
 
-        org = Place(name=name, city_ref=city_ref, address=address, link=link, isPrivatePlace=isPrivatePlace)
+        org = Place(name=name, city_ref=city_ref, address=address, link=link, isPrivatePlace=isPrivatePlace,
+                    isDocumentsRequired=form.cleaned_data['isDocumentsRequired'])
 
         if organization_code:
             params = {
@@ -2799,111 +2548,118 @@ def addNewClient(request):
                     "CounterpartyProperty": "Recipient"
                 }
             }
-            data = requests.get('https://api.novaposhta.ua/v2.0/json/', data=json.dumps(params)).json()
-            print(data["data"])
-            if data["data"]:
+            org.organization_code = organization_code
+            try:
+                data = requests.get(
+                    'https://api.novaposhta.ua/v2.0/json/', data=json.dumps(params), timeout=15).json()
+            except (requests.RequestException, ValueError):
+                form.add_error('organization_code', 'Нова Пошта не відповідає. Спробуйте ще раз або '
+                                                    'збережіть без коду й додайте його пізніше.')
+                return _render_add_client_page(request, form)
+            if data.get("data"):
                 orgData = data["data"][0]
-                org.organization_code = int(orgData["EDRPOU"])
                 org.ref_NP = orgData["Ref"]
                 org.isAddedToNP = data["success"]
                 org.name_in_NP = orgData["Description"]
 
             if data.get("errors"):
                 for error in data["errors"]:
-                    messages.error(request, error)
+                    form.add_error('organization_code', f'Нова Пошта: {error}')
                 return _render_add_client_page(request, form)
 
         org.save()
         allowed_categories = form.cleaned_data.get('allowed_categories')
         if allowed_categories:
             org.allowed_categories.set(allowed_categories)
-        messages.success(request, 'Клієнта додано')
-        return redirect('/clientsInfo')
+        messages.success(request, f'Клієнта «{org.name}» додано')
+        return redirect(f"/clientsInfo?{urlencode({'search': org.name})}")
 
     return _render_add_client_page(request, form)
 
 
+def _client_card_response(request, place):
+    """Свіжа картка клієнта після збереження у вікні на /clientsInfo."""
+    html = render_to_string('partials/clients/client_card.html', {
+        'client': _place_singleton_for_client_card(place.pk) or place,
+        'request': request,
+    })
+    return JsonResponse({'html': html, 'clientId': place.pk, 'success': True})
+
+
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
+@translation.override('uk')
 def addNewDeviceForClient(request, client_id):
-    client = Place.objects.get(id=client_id)
-    form = DeviceForm(request.POST or None, request.FILES or None)
+    client = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
+    is_modal = 'modal' in request.GET
+    form = DeviceForm(request.POST if request.method == 'POST' else None, request.FILES or None)
     if request.method == 'POST':
         if form.is_valid():
             form_to_save = form.save(commit=False)  # gives you the instance without saving it
             form_to_save.in_city = client.city_ref
             form_to_save.in_place = client
             form_to_save.save()
+            if is_modal:
+                return _client_card_response(request, client)
             return redirect('/clientsInfo')
 
-    return render(request, 'supplies/supplies/createSupply.html',
-                  {'title': f'Додати прилад для: \n {client.name}, {client.city_ref.name}', 'form': form})
+    if is_modal:
+        return _modal_form(request, form, 'Додати прилад', str(client))
+    return _form_page(request, 'Новий прилад', form, '/clientsInfo', place=client)
+
+
+def _worker_modal(request, place, worker=None):
+    """Контакт клієнта: новий або наявний; за вибором зберігається і в Новій Пошті."""
+    title = f'{worker.secondName or ""} {worker.name}'.strip() if worker else ''
+    form = WorkerForm(request.POST if request.method == 'POST' else None, instance=worker)
+    target = request.POST.get('flexRadioDefault')
+    if request.method == 'POST' and form.is_valid():
+        contact = form.save(commit=False)
+        contact.for_place = place
+        counterparty = {
+            'asOrganization': place.ref_NP,
+            'asPrivateUser': settings.NOVA_POSHTA_SENDER_DMDX_REF_PRIVATE_COUNTERAGENT,
+        }.get(target)
+        error = ''
+        if counterparty:
+            rows, error = np_call('ContactPerson', 'save', {
+                'CounterpartyRef': counterparty,
+                'FirstName': contact.name, 'LastName': contact.secondName,
+                'MiddleName': contact.middleName or '', 'Phone': contact.telNumber,
+            })
+            if rows and rows[0].get('Ref'):
+                contact.ref_NP, contact.ref_counterparty_NP = rows[0]['Ref'], counterparty
+            elif not error:
+                error = 'Нова Пошта не зберегла контакт. Перевірте імʼя й телефон.'
+        if not error:
+            # без вибору НП попередній звʼязок контакту з нею лишається
+            contact.save()
+            return _client_card_response(request, place)
+        form.add_error(None, error)
+
+    linked = ''
+    if worker and worker.ref_NP and worker.ref_counterparty_NP:
+        private = worker.ref_counterparty_NP == settings.NOVA_POSHTA_SENDER_DMDX_REF_PRIVATE_COUNTERAGENT
+        linked = 'приватна особа' if private else 'організація'
+    return _modal_form(
+        request, form, 'Редагувати контакт' if worker else 'Додати контакт', place.name,
+        np_choice=True, np_org=place.ref_NP, np_linked=linked, np_target=target,
+        delete_confirm=f'Видалити контакт {title}?' if worker else '')
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Workers, 'worker_id')
+@translation.override('uk')
 def editWorkerInfo(request, worker_id):
-    wrkr = Workers.objects.get(id=worker_id)
-    form = WorkerForm(request.POST or None, instance=wrkr)
-    place = wrkr.for_place
-    orgRefExist = place.ref_NP is not None
-
-    if request.method == 'POST':
-        if 'save' in request.POST:
-            print("save editWorkerInfo")
-            radioButton = request.POST.get('flexRadioDefault')
-            if form.is_valid():
-                refNP = None
-                if radioButton == 'asOrganization':
-                    refNP = place.ref_NP
-                if radioButton == 'asPrivateUser':
-                    refNP = settings.NOVA_POSHTA_SENDER_DMDX_REF_PRIVATE_COUNTERAGENT
-
-                params = {
-                    "apiKey": "99f738524ca3320ece4b43b10f4181b1",
-                    "modelName": "ContactPerson",
-                    "calledMethod": "save",
-                    "methodProperties": {
-                        "CounterpartyRef": refNP,
-                        "FirstName": form.cleaned_data['name'],
-                        "LastName": form.cleaned_data['secondName'],
-                        "MiddleName": form.cleaned_data['middleName'],
-                        "Phone": form.cleaned_data['telNumber']
-                    }
-                }
-                obj = form.save(commit=False)
-                if radioButton is not None:
-                    data = requests.get('https://api.novaposhta.ua/v2.0/json/', data=json.dumps(params)).json()
-                    if data["data"]:
-                        userData = data["data"][0]
-                        print(userData)
-                        obj.ref_NP = userData['Ref']
-                    if data["errors"]:
-                        errors = data["errors"]
-                        print(errors)
-                        for error in errors:
-                            messages.info(request, error)
-                        return redirect(reverse('editWorkerInfo', kwargs={'worker_id': worker_id}))
-                obj.ref_counterparty_NP = refNP
-                obj.save()
-
-        if 'delete' in request.POST:
-            wrkr.delete()
-        
-        place_for_card = _place_singleton_for_client_card(place.id) or place
-        html = render_to_string('partials/clients/client_card.html', {
-            'client': place_for_card,
-            'request': request
-        })
-        return JsonResponse({
-            'html': html,
-            'clientId': place.id,
-            'success': True
-        })
-
-    return render(request, 'supplies/clients/addNewWorkerForClient.html',
-                  {'place': place, 'form': form, 'editMode': True, 'orgRefExist': orgRefExist})
+    worker = get_object_or_404(Workers.objects.select_related('for_place'), id=worker_id)
+    if request.method == 'POST' and 'delete' in request.POST:
+        worker.delete()
+        return _client_card_response(request, worker.for_place)
+    return _worker_modal(request, worker.for_place, worker)
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Workers, 'worker_id')
 def worker_card_info_delete_worker(request):
     worker_id = request.POST.get('worker_id')
     worker = Workers.objects.get(id=worker_id)
@@ -2911,6 +2667,7 @@ def worker_card_info_delete_worker(request):
     return HttpResponse(status=200)
 
 @login_required(login_url='login')
+@client_sees_only_own(Workers, 'worker_id')
 def worker_card_info_edit_action(request):
     worker_id = request.POST.get('worker_id')
     worker = Workers.objects.get(id=worker_id)
@@ -2918,181 +2675,81 @@ def worker_card_info_edit_action(request):
                   {'worker': worker})
 
 
+def _clients_back_url(request):
+    """Список клієнтів із тими самими фільтрами й сторінкою, з яких відкрили картку; клієнтові — головна."""
+    if request.user.isClient():
+        return '/'
+    came_from = urlparse(request.POST.get('next') or request.META.get('HTTP_REFERER') or '')
+    return '/clientsInfo' + (f'?{came_from.query}' if came_from.path == '/clientsInfo' and came_from.query else '')
+
+
+def _sync_client_code(client, code):
+    """Після зміни ЄДРПОУ: нова організація в НП або відвʼязка від неї. Повертає текст помилки або ''."""
+    if not code:
+        client.isAddedToNP, client.name_in_NP, client.ref_NP = False, None, None
+        return ''
+    rows, error = np_call('Counterparty', 'save', {
+        'CounterpartyType': 'Organization', 'EDRPOU': code, 'CounterpartyProperty': 'Recipient'})
+    if error:
+        return error
+    if not rows or not rows[0].get('Ref'):
+        return 'Нова Пошта не знайшла організацію з таким кодом.'
+    client.isAddedToNP, client.name_in_NP, client.ref_NP = True, (rows[0].get('Description') or '')[:200], rows[0]['Ref']
+    return ''
+
+
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
+@translation.override('uk')
 def editClientInfo(request, client_id):
-    client = Place.objects.get(id=client_id)
+    client = get_object_or_404(Place.objects.select_related('city_ref'), id=client_id)
+    # is_valid() підставляє нові значення просто в client, тож попередні беремо до неї
+    old_title, old_code, old_ref = str(client), (client.organization_code or '').strip() or None, client.ref_NP
     form = ClientForm(request.POST or None, instance=client)
-    workersSet = client.workers.filter(ref_NP__isnull=False, ref_counterparty_NP__isnull=False)
-    adressesSet = client.delivery_places.all()
-    workersSetExist = workersSet.exists()
-    adressSetExist = adressesSet.exists()
-    form.fields['worker_NP'].queryset = workersSet
-    form.fields['address_NP'].queryset = adressesSet
-    if request.method == 'POST':
-        if 'add_address_NP' in request.POST:
-            cityName = request.POST.get('cityName')
-            addressName = request.POST.get('streetName')
-            cityRef = request.POST.get('np-cityref')
-            addressRef = request.POST.get('np-streetRef')
-            streetNumber = request.POST.get('streetNumber')
-            flatNumber = request.POST.get('flatNumber')
-            comment = request.POST.get('comment')
-            recipientType = request.POST.get('recipientType')
+    back_url = _clients_back_url(request)
 
-            # Counterparty REF for add address as private person, but if organization added as organization to NP, address ref should be save for orgRef
-            counterpartyref = settings.NOVA_POSHTA_SENDER_DMDX_REF
+    if request.method == 'POST' and form.is_valid():
+        code = form.cleaned_data['organization_code']
+        error = _sync_client_code(client, code) if code != old_code else ''
+        if error:
+            form.add_error('organization_code', f'{error} Решту змін можна зберегти з попереднім кодом.')
+        else:
+            form.save()
+            messages.success(request, f'Зміни збережено: {client.name}')
+            if old_ref and client.ref_NP != old_ref and client.workers.filter(ref_counterparty_NP=old_ref).exists():
+                messages.warning(request, 'Контакти цього клієнта лишились у Новій Пошті за попереднім ЄДРПОУ. '
+                                          'Додайте отримувача заново, щоб накладна була на нову організацію.')
+            return redirect(back_url)
 
-            if client.ref_NP is not None:
-                counterpartyref = client.ref_NP
-
-
-            if recipientType == 'Doors':
-                params = {
-                    "apiKey": settings.NOVA_POSHTA_API_KEY,
-                    "modelName": "Address",
-                    "calledMethod": "save",
-                    "methodProperties": {
-                        "CounterpartyRef": counterpartyref,
-                        "StreetRef": addressRef,
-                        "BuildingNumber": streetNumber,
-                        "Flat": flatNumber,
-                        "Note": comment
-                    }
-                }
-                data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-                list = data["data"]
-                print('------------------ add_address_NP ---------------')
-                print(list)
-                if list:
-                    addressRef = list[0]["Ref"]
-                    addressName = list[0]["Description"]
-                    deliveryPlace = DeliveryPlace(cityName=cityName, addressName=addressName, city_ref_NP=cityRef,
-                                                  address_ref_NP=addressRef, deliveryType=recipientType,
-                                                  for_place=client)
-                    deliveryPlace.save()
-                    return redirect(f'/clientsInfo/{client_id}/editInfo')
-                if data["errors"]:
-                    errors = data["errors"]
-                    print(errors)
-                    for error in errors:
-                        messages.info(request, error)
-                        return redirect(f'/clientsInfo/{client_id}/editInfo')
-            else:
-                deliveryPlace = DeliveryPlace(cityName=cityName, addressName=addressName, city_ref_NP=cityRef,
-                                              address_ref_NP=addressRef, deliveryType=recipientType,
-                                              for_place=client)
-                deliveryPlace.save()
-                return redirect(f'/clientsInfo/{client_id}/editInfo')
-
-        if 'generalSave' in request.POST:
-            if form.is_valid():
-                saved_client = form.save(commit=False)
-                organization_code = form.cleaned_data.get('organization_code')
-                current_organization_code = (client.organization_code or '').strip() or None
-                organization_code_changed = organization_code != current_organization_code
-
-                # Update NP counterparty only when EDRPOU changed.
-                if organization_code_changed and organization_code:
-                    params = {
-                        "apiKey": settings.NOVA_POSHTA_API_KEY,
-                        "modelName": "Counterparty",
-                        "calledMethod": "save",
-                        "methodProperties": {
-                            "CounterpartyType": "Organization",
-                            "EDRPOU": f'{organization_code}',
-                            "CounterpartyProperty": "Recipient"
-                        }
-                    }
-                    data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-                    list = data["data"]
-                    print('------------------ generalSave ---------------')
-                    print(list)
-                    if list:
-                        saved_client.organization_code = data["data"][0]["EDRPOU"]
-                        saved_client.isAddedToNP = True
-                        saved_client.name_in_NP = data["data"][0]["Description"]
-                        saved_client.ref_NP = data["data"][0]["Ref"]
-                    if data["errors"]:
-                        errors = data["errors"]
-                        print(errors)
-                        for error in errors:
-                            messages.info(request, error)
-                            return redirect(reverse('editClientInfo', kwargs={'client_id': client_id}))
-
-                # Allow deleting EDRPOU by clearing the field.
-                if organization_code_changed and not organization_code:
-                    saved_client.organization_code = None
-                    saved_client.isAddedToNP = False
-                    saved_client.name_in_NP = None
-                    saved_client.ref_NP = None
-
-                saved_client.save()
-                form.save_m2m()
-                return redirect('/clientsInfo')
-
-    return render(request, 'supplies/clients/editClientDetail.html',
-                  {'title': f'Редагувати клієнта: {client.name}, {client.city_ref.name}',
-                   'title_icon': 'bi-pencil-square',
-                   'place': client, 'form': form, 'workersSetExist': workersSetExist, 'adressSetExist': adressSetExist,
-                   'clientId': client_id})
+    template = 'supplies/clients/editClientDetail.html'
+    if request.GET.get('part') == 'worker':
+        template = 'partials/clients/_edit_worker.html'
+    return render(request, template, {
+        'title': 'Редагування клієнта', 'place_title': old_title, 'old_code': old_code or '',
+        'back_url': back_url, 'place': client, 'form': form})
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
+@require_POST
+def add_client_address(request, client_id):
+    """Нова адреса доставки НП: зʼявляється в списку форми редагування, решта її полів лишається як була."""
+    client = get_object_or_404(Place, id=client_id)
+    # Адреса зберігається в НП за організацією, якщо її туди додано, інакше — за приватною особою
+    fields, error = address_from_post(request.POST, client.ref_NP or settings.NOVA_POSHTA_SENDER_DMDX_REF)
+    added = None
+    if not error:
+        same = {key: fields[key] for key in ('address_ref_NP', 'deliveryType')}
+        added = client.delivery_places.filter(**same).first() or client.delivery_places.create(**fields)
+    form = ClientForm(instance=client, initial={'address_NP': added.pk} if added else None)
+    return render(request, 'partials/clients/_new_address.html', {'place': client, 'form': form, 'error': error, 'added': added})
+
+
+@login_required(login_url='login')
+@client_sees_only_own(Place, 'place_id')
+@translation.override('uk')
 def addNewWorkerForClient(request, place_id):
-    form = WorkerForm()
-    place = Place.objects.get(id=place_id)
-    orgRefExist = place.ref_NP is not None
-
-    if request.method == 'POST':
-        form = WorkerForm(request.POST)
-        radioButton = request.POST.get('flexRadioDefault')
-        if form.is_valid():
-            refNP = ""
-            if radioButton == 'asOrganization':
-                refNP = place.ref_NP
-            if radioButton == 'asPrivateUser':
-                refNP = settings.NOVA_POSHTA_SENDER_DMDX_REF
-
-            params = {
-                "apiKey": settings.NOVA_POSHTA_API_KEY,
-                "modelName": "ContactPerson",
-                "calledMethod": "save",
-                "methodProperties": {
-                    "CounterpartyRef": refNP,
-                    "FirstName": form.cleaned_data['name'],
-                    "LastName": form.cleaned_data['secondName'],
-                    "MiddleName": form.cleaned_data['middleName'],
-                    "Phone": form.cleaned_data['telNumber']
-                }
-            }
-            obj = form.save(commit=False)
-
-            if radioButton is not None:
-                data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-                if data["data"]:
-                    userData = data["data"][0]
-                    print(userData)
-                    obj.ref_NP = userData['Ref']
-                if data["errors"]:
-                    errors = data["errors"]
-                    print(errors)
-                    for error in errors:
-                        messages.info(request, error)
-                    return redirect(reverse('newWorkerForPlace', kwargs={'place_id': place_id}))
-            obj.ref_counterparty_NP = refNP
-            obj.for_place = place
-            obj.save()
-            place_for_card = _place_singleton_for_client_card(place.id) or place
-            html = render_to_string('partials/clients/client_card.html', {
-                'client': place_for_card,
-                'request': request})
-            return JsonResponse({
-                'html': html,
-                'clientId': place.id,
-                'success': True
-            })
-    return render(request, 'supplies/clients/addNewWorkerForClient.html',
-                  {'place': place, 'form': form, 'orgRefExist': orgRefExist})
+    return _worker_modal(request, get_object_or_404(Place, id=place_id))
 
 
 @login_required(login_url='login')
@@ -3104,6 +2761,7 @@ def deleteServiceNote(request, note_id):
     return redirect('/serviceNotes')
 
 
+@client_sees_only_own(Order, 'order_id')
 def orderDetail_pdf(request, order_id):
     if not getattr(settings, 'ENABLE_WKHTMLTOPDF', True):
         return HttpResponse('PDF (xhtml2pdf) вимкнено (LIGHTWEIGHT_MODE)', status=503)
@@ -3158,6 +2816,7 @@ def render_to_csv(request, order_id):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 def orderDetail_add_comment(request):
     order_id = request.POST.get("order_id")
     comment = ""
@@ -3171,6 +2830,7 @@ def orderDetail_add_comment(request):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 def orderDetail_save_comment(request):
     order_id = request.POST.get("order_id")
     comment_textfield = request.POST.get("comment_textfield")
@@ -3195,7 +2855,7 @@ def home_general_supply_info(request, supp_id):
     )
     return render(
         request,
-        'partials/supplies/home_general_supply_info_modal.html',
+        'partials/modals/supply_info.html',
         {'generalSupp': general_supp},
     )
 
@@ -3223,7 +2883,7 @@ def order_detail_general_supply_info(request, order_id, supp_id):
     )
     return render(
         request,
-        'partials/orders/orderDetail_general_supply_info_modal.html',
+        'partials/modals/supply_info.html',
         {
             'generalSupp': general_supp,
             'order': order,
@@ -3267,6 +2927,8 @@ def orderDetail_print_bulk(request):
         if order_id in seen or len(print_orders) >= 50:
             continue
         seen.add(order_id)
+        if not visible_to(request.user, Order.objects.filter(pk=order_id)).exists():
+            continue
         sheet = _order_detail_print_sheet_data(order_id)
         if sheet:
             print_orders.append(sheet)
@@ -3283,6 +2945,7 @@ def orderDetail_print_bulk(request):
 
 
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 def orderDetail_print(request, order_id):
     sheet = _order_detail_print_sheet_data(order_id)
     if not sheet:
@@ -3301,7 +2964,16 @@ def orderDetail_print(request, order_id):
     )
 
 
+def _safe_back_url(request, default):
+    """Адреса кнопки «назад» із ?next=: лише сторінки цього сайту."""
+    url = request.GET.get('next') or ''
+    if url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}):
+        return url
+    return default
+
+
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 def orderDetail(request, order_id, sup_id):
     order = get_object_or_404(_order_detail_single(order_id), pk=order_id)
     supplies_qs = SupplyInOrder.objects.filter(supply_for_order_id=order_id).select_related(
@@ -3312,60 +2984,18 @@ def orderDetail(request, order_id, sup_id):
         'supply_in_preorder__supply_for_order',
     )
     supply_groups = _group_order_supplies_for_display(supplies_qs)
-    next = request.POST.get('next')
 
-    if request.method == 'POST':
-        if 'delete' in request.POST:
-            next = request.POST.get('next')
-            if not order.isComplete:
-                supps = supplies_qs
-                for suppInOrder in supps:
-                    if suppInOrder.supply_in_booked_order:
-                        suppInOrder.supply_in_booked_order.countOnHold -= suppInOrder.count_in_order
-                        suppInOrder.supply_in_booked_order.save(update_fields=['countOnHold'])
-                    elif suppInOrder.hasSupply():
-                        supp_for_supp_in_order = suppInOrder.supply
-                        supp_for_supp_in_order.countOnHold -= suppInOrder.count_in_order
-                        supp_for_supp_in_order.save(update_fields=['countOnHold'])
-
-                    # for_preorder = suppInOrder.supply_for_order.for_preorder or None
-                    # if for_preorder:
-                    #     sup_in_preorder = for_preorder.supplyinpreorder_set.get(generalSupply=suppInOrder.generalSupply)
-                    #     sup_in_preorder.count_in_order_current -= suppInOrder.count_in_order
-                    #     if sup_in_preorder.count_in_order_current >= sup_in_preorder.count_in_order:
-                    #         sup_in_preorder.state_of_delivery = 'Complete'
-                    #     elif sup_in_preorder.count_in_order_current != 0 and sup_in_preorder.count_in_order_current < sup_in_preorder.count_in_order:
-                    #         sup_in_preorder.state_of_delivery = 'Partial'
-                    #     else:
-                    #         sup_in_preorder.state_of_delivery = 'Awaiting'
-                    #
-                    #     sup_in_preorder.save(update_fields=['count_in_order_current', 'state_of_delivery'])
-
-            if order.npdeliverycreateddetailinfo_set.exists():
-                docrefs = order.npdeliverycreateddetailinfo_set.values_list('ref')
-                for ref in docrefs:
-                    params = {
-                        "apiKey": settings.NOVA_POSHTA_API_KEY,
-                        "modelName": "InternetDocument",
-                        "calledMethod": "delete",
-                        "methodProperties": {
-                            "DocumentRefs": ref
-                        }
-                    }
-                    data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-                    print(data)
-
-            order.delete()
-            return HttpResponseRedirect(next)
+    back_url = _safe_back_url(request, '/orders')
 
     return render(request, 'supplies/orders/orderDetail.html',
-                  {'title': f'Замовлення № {order_id}', 'order': order, 'supply_groups': supply_groups,
+                  {'title': f'Замовлення № {order_id}', 'order': order, 'back_url': back_url, 'supply_groups': supply_groups,
                    'isOrders': True, 'highlighted_sup_id': sup_id})
 
 @login_required(login_url='login')
+@client_sees_only_own(Order, 'order_id')
 @transaction.atomic
 def order_add_to_preorder(request, order_id):
-    order = get_object_or_404(Order, pk=order_id)
+    order = get_object_or_404(Order.objects.select_related('place'), pk=order_id)
     # Get all general supplies from the order
     order_general_supplies = order.supplyinorder_set.values_list('generalSupply', flat=True).distinct()
     # Get preorders and annotate with hasSupsInOrder
@@ -3382,48 +3012,40 @@ def order_add_to_preorder(request, order_id):
         )
     )
     if request.method == 'POST':
-        next = request.POST.get('next')
-        if 'save' in request.POST:
-            selected_preorder_id = request.POST.get('selectedPreorder')
-            if selected_preorder_id:
-                selectedPreorder = PreOrder.objects.get(id=selected_preorder_id)
-                sups_in_preorder = selectedPreorder.supplyinpreorder_set.all()
-                sups_in_order = order.supplyinorder_set.all()
-                order.for_preorder = selectedPreorder
-                order.save(update_fields=['for_preorder'])
-                for supp in sups_in_order:
-                    if not supp.supply_in_preorder:
-                        try:
-                            supp.supply_in_preorder = sups_in_preorder.get(generalSupply=supp.generalSupply)
-                            supp.save(update_fields=['supply_in_preorder'])
-                        except:
-                            pass
-                        
-                if order.isComplete:
-                    for supp in sups_in_order:
-                        genSupInPreorder = supp.supply_in_preorder
-                        genSupInPreorder.count_in_order_current += supp.count_in_order
-                        if genSupInPreorder.count_in_order - genSupInPreorder.count_in_order_current <= 0:
-                            genSupInPreorder.state_of_delivery = 'Complete'
-                        else:
-                            genSupInPreorder.state_of_delivery = 'Partial'
-                        genSupInPreorder.save(update_fields=['count_in_order_current', 'state_of_delivery'])
-                    selectedPreorder.update_order_state_of_delivery_status()
-                        
-            return JsonResponse({
-            'success': True
-        })            
-    
+        chosen_id = request.POST.get('selectedPreorder') or ''
+        preorder = preorders.filter(pk=chosen_id).first() if chosen_id.isdecimal() else None
+        if preorder is None:
+            return JsonResponse({'error': 'Виберіть передзамовлення зі списку.'}, status=400)
+        order.for_preorder = preorder
+        order.save(update_fields=['for_preorder'])
+        lines = {}
+        for line in preorder.supplyinpreorder_set.select_for_update():
+            lines.setdefault(line.generalSupply_id, []).append(line)
+        for supp in order.supplyinorder_set.filter(supply_in_preorder=None, generalSupply__isnull=False):
+            matching = lines.get(supp.generalSupply_id, [])
+            if len(matching) != 1:
+                continue  # товару в передзамовленні немає або він там двічі — звʼязувати нема з чим
+            line = matching[0]
+            supp.supply_in_preorder = line
+            supp.save(update_fields=['supply_in_preorder'])
+            if order.isComplete:
+                # відправлене вже враховане лише для рядків, звʼязаних раніше
+                line.count_in_order_current += supp.count_in_order
+                line.state_of_delivery = 'Complete' if line.count_in_order_current >= line.count_in_order else 'Partial'
+                line.save(update_fields=['count_in_order_current', 'state_of_delivery'])
+        if order.isComplete:
+            preorder.update_order_state_of_delivery_status()
+        return JsonResponse({'success': True})
+
     return render(request, 'supplies/orders/order_add_to_preorder.html',
-                  {'title': f'Додати до передзамовлення', 'order': order, 'preorders': preorders})
+                  {'order': order, 'preorders': preorders,
+                   'has_choice': any(preorder.pk == order.for_preorder_id for preorder in preorders)})
 
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'order_id')
 def preorderDetail(request, order_id, sup_id=None):
-    order = get_object_or_404(PreOrder.objects.select_related('place'), pk=order_id)
-    supplies_in_order = order.supplyinpreorder_set.select_related(
-        'generalSupply',
-        'generalSupply__category'
-    ).prefetch_related('supplyinorder_set').all()
+    order = get_object_or_404(PreOrder.objects.select_related('place__city_ref', 'userCreated'), pk=order_id)
+    rows = _preorder_rows(order)
     # Optimize the related orders query
     all_related_orders = _orders_list_queryset(
         Order.objects.filter(
@@ -3437,210 +3059,81 @@ def preorderDetail(request, order_id, sup_id=None):
         title = f'Договір № {order_id}'
 
     return render(request, 'supplies/orders/preorderDetail.html',
-                  {'title': title, 'order': order, 'supplies': supplies_in_order, 'isOrders': True, 'all_related_orders': all_related_orders,
-                   'highlighted_sup_id': sup_id})
+                  {'title': title, 'order': order, 'supplies': rows, 'isPreordersTab': True, 'all_related_orders': all_related_orders,
+                   'page_back_url': _safe_back_url(request, '/preorders'), 'back_url': request.get_full_path(),
+                   'can_edit': _can_edit_preorder_lines(request.user, order),
+                   'highlighted_sup_id': sup_id, **_preorder_totals(rows)})
 
 
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'order_id')
 def preorder_detail_status_oob(request, order_id):
     order = get_object_or_404(PreOrder, pk=order_id)
-    return render(request, 'partials/preorders/preorder_detail_oob_refresh.html', {'order': order})
+    return render(request, 'partials/preorders/preorder_detail_oob_refresh.html',
+                  {'order': order, **_preorder_totals(order.supplyinpreorder_set.all())})
     
 @login_required(login_url='login')
+@client_sees_only_own(PreOrder, 'order_id')
 def preorderDetailModal(request, order_id):
-    order = get_object_or_404(PreOrder, pk=order_id)
-    supplies_in_order = order.supplyinpreorder_set.all()
-    return render(request, 'supplies/orders/preorderDetailModal.html',
-                  {'title': f'Передзамовлення № {order_id}', 'order': order, 'supplies': supplies_in_order})
+    """Вміст вікна перегляду передзамовлення (кошики, деталі замовлення)."""
+    order = get_object_or_404(PreOrder.objects.select_related('place__city_ref', 'userCreated'), pk=order_id)
+    rows = _preorder_rows(order)
+    # «Назад» з замовлення має вести на сторінку, де відкрили вікно, а не на цей фрагмент
+    page = urlparse(request.headers.get('referer') or '')
+    back_url = reverse('preorderDetail', kwargs={'order_id': order.id})
+    if page.netloc == request.get_host() and page.path != request.path:
+        back_url = page.path + (f'?{page.query}' if page.query else '')
+    return render(request, 'supplies/orders/preorderDetailModal.html', {
+        'order': order, 'supplies': rows, 'back_url': back_url, **_preorder_totals(rows)})
 
 
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin', 'empl'])
 @transaction.atomic
 def preorderDetail_generateOrder(request, order_id):
-    order = get_object_or_404(PreOrder, pk=order_id)
-    supplies_in_order = order.supplyinpreorder_set.all().order_by('id')
+    """Порівняння передзамовлення зі складом; створює замовлення або бронювання (generate_order.py)."""
+    order = get_object_or_404(PreOrder.objects.select_related('place__city_ref', 'userCreated'), pk=order_id)
     orderForm = OrderInCartForm(request.POST or None)
-    uncompleted_orders = order.place.order_set.filter(isComplete=False)
 
     if request.method == 'POST':
-        checkBoxSuppIdList = request.POST.getlist('flexCheckDefault')
-        count_list = request.POST.getlist('count_list')
-        count_list_id = request.POST.getlist('count_list_id')
-        booked_items_id = request.POST.getlist('booked_items_id')
-        comment_for_order = request.POST.get('comment_for_order')
-        count_for_id_dict = dict(zip(count_list_id, count_list))
-        result = {k: v for k, v in count_for_id_dict.items() if k in checkBoxSuppIdList}
-
-        # Get the selected action and order
-        order_action = request.POST.get('orderAction')
-        selected_order_id = request.POST.get('uncompleted_orders')
-
-        print("-------------------- booked_items_id ----------------------")
-        print(booked_items_id)
-
-        chekedSups = []
-        for sup in checkBoxSuppIdList:
-            supp = Supply.objects.get(id=int(sup))
-            count = int(result[sup])
-            supp.count = count
-            chekedSups.append(supp)
-
-        supDict = {}
-        for d in chekedSups:
-            t = supDict.setdefault(d.general_supply, [])
-            t.append(d)
-
-        sup_in_preorder_checked_for_booked = supplies_in_order.filter(id__in=booked_items_id)
-
-        if 'create_order' in request.POST:
-            if supDict or sup_in_preorder_checked_for_booked.count() > 0:
-                is_new_order = not (order_action == 'existing' and selected_order_id)
-                # If adding to existing order
-                if order_action == 'existing' and selected_order_id:
-                    new_order = Order.objects.get(id=selected_order_id)
-                    if orderForm.is_valid():
-                        comment = orderForm.cleaned_data['comment']
-                        dateToSend = orderForm.cleaned_data['dateToSend']
-                        if comment:
-                           old_comment = new_order.comment or ""
-                           new_order.comment = old_comment + f"\n{comment}"
-                        new_order.dateToSend = dateToSend
-                else:
-                    # Create new order
-                    new_order = Order(userCreated=request.user, place=order.place,
-                                    comment=comment_for_order)
-                    if orderForm.is_valid():
-                        comment = orderForm.cleaned_data['comment']
-                        dateToSend = orderForm.cleaned_data['dateToSend']
-                        new_order.comment = comment
-                        new_order.dateToSend = dateToSend
-                new_order.save()
-                new_order.add_preorder_to_related(order)
-                
-                sups_for_preorder = []
-                if sup_in_preorder_checked_for_booked.count() > 0:
-                    for sup_in_booked in sup_in_preorder_checked_for_booked:
-                        booked_sups = sup_in_booked.supplyinbookedorder_set.all()
-                        for sup in booked_sups:
-                            sup.countOnHold += sup.count_in_order
-                            suppInOrder = SupplyInOrder(count_in_order=sup.count_in_order,
-                                                        supply=sup.supply,
-                                                        generalSupply=sup.supply.general_supply,
-                                                        supply_for_order=new_order,
-                                                        supply_in_preorder=sup_in_booked,
-                                                        supply_in_booked_order=sup,
-                                                        lot=sup.lot,
-                                                        date_created=sup.date_created,
-                                                        date_expired=sup.date_expired,
-                                                        internalName=sup.supply.general_supply.name,
-                                                        internalRef=sup.supply.general_supply.ref)
-                            sups_for_preorder.append(suppInOrder)
-                            sup.save(update_fields=['countOnHold'])
-
-                if supDict:
-                    for key, value in supDict.items():
-                        print("------------------------")
-                        print(key)
-                        allCount = 0
-                        genSupInPreorder = supplies_in_order.get(generalSupply_id=key)
-
-                        for s in value:
-                            allCount += s.count
-
-                            supInOrder = SupplyInOrder(count_in_order=s.count,
-                                                       generalSupply=s.general_supply,
-                                                       supply=s,
-                                                       supply_in_preorder=genSupInPreorder,
-                                                       supply_for_order=new_order,
-                                                       lot=s.supplyLot,
-                                                       date_expired=s.expiredDate,
-                                                       date_created=s.dateCreated,
-                                                       internalName=s.general_supply.name,
-                                                       internalRef=s.general_supply.ref
-                                                       )
-                            sups_for_preorder.append(supInOrder)
-                            s.countOnHold += s.count
-                            s.save(update_fields=['countOnHold'])
-                            
-                if order_action == 'existing' and selected_order_id:
-                    print("start merging")
-                    merged_sups = []
-                    existing_sups_in_order = new_order.supplyinorder_set.all()
-                    sups_for_preorder.extend(existing_sups_in_order)
-                    preorders_by_key = defaultdict(list)
-                    sups_for_preorder = [sio for sio in sups_for_preorder if sio.supply_in_preorder is not None]
-                    for sio in sups_for_preorder:
-                        # Get the PreOrder associated with this SupplyInPreorder
-                        key = (sio.supply_in_preorder, sio.supply)  # Create a tuple as composite key
-                        preorders_by_key[key].append(sio)
-                        
-                    for (preorder, supply), sio_list in preorders_by_key.items():
-                        total_count = sum(sio.count_in_order for sio in sio_list)
-                        template_sio = sio_list[0]
-                        print("sup: ", supply.general_supply.name)
-                        print("total_count: ", total_count)
-                        merged_sup = SupplyInOrder(
-                            count_in_order=total_count,
-                            generalSupply=template_sio.generalSupply,
-                            supply=template_sio.supply,
-                            supply_in_preorder=template_sio.supply_in_preorder,
-                            supply_for_order=new_order,
-                            supply_in_booked_order=template_sio.supply_in_booked_order,
-                            lot=template_sio.lot,
-                            date_expired=template_sio.date_expired,
-                            date_created=template_sio.date_created,
-                            internalName=template_sio.internalName,
-                            internalRef=template_sio.internalRef
-                        )
-                        merged_sups.append(merged_sup)
-                    for sup in sups_for_preorder:
-                        if sup.id is not None:  # Only delete if the object has been saved to DB
-                            sup.delete()
-                    for sio in merged_sups:
-                        sio.save()
-                else:
-                    for sio in sups_for_preorder:
-                        sio.save()
-                                
-                if is_new_order:
-                    sendPushMsgCart(new_order)
-                return redirect('/orders')
-
-            else:
-               messages.info(request, "Жодний товар не вибраний для формування замовлення!")
-
-        if 'create_booked_order' in request.POST:
-            if supDict:
-                for key, value in supDict.items():
-                    genSupInPreorder = supplies_in_order.get(generalSupply_id=key)
-                    for s in value:
-                        try:
-                            supInOrder = SupplyInBookedOrder.objects.get(supply=s, supply_in_preorder=genSupInPreorder, supply_for_place=order.place)
-                            supInOrder.count_in_order += s.count
-                        except:
-                            supInOrder = SupplyInBookedOrder(
-                                count_in_order=s.count,
-                                generalSupply=s.general_supply,
-                                supply=s,
-                                supply_for_place=order.place,
-                                supply_in_preorder=genSupInPreorder,
-                                lot=s.supplyLot,
-                                date_expired=s.expiredDate,
-                                date_created=s.dateCreated,
-                                internalName=s.general_supply.name,
-                                internalRef=s.general_supply.ref
-                            )
-                        supInOrder.save()
-                        s.countOnHold += s.count
-                        s.save(update_fields=['countOnHold'])
-
+        try:
+            if 'create_booked_order' in request.POST:
+                create_booking(order, request.POST)
                 return redirect(f'/clientsInfo/{order.place.id}/booked_supplies_list')
-            else:
-                messages.info(request, "Жодний товар не вибраний для формування замовлення!")
+            if 'create_order' in request.POST:
+                if not orderForm.is_valid():
+                    raise GenerateOrderError('Перевірте дату відправки й коментар.')
+                new_order, is_new = create_order(
+                    order, request.POST, request.user,
+                    comment=orderForm.cleaned_data['comment'],
+                    date_to_send=orderForm.cleaned_data['dateToSend'],
+                )
+                if is_new:
+                    transaction.on_commit(lambda: sendPushMsgCart(new_order))
+                return redirect('/orders')
+        except GenerateOrderError as error:
+            messages.error(request, str(error))
 
-    return render(request, 'supplies/orders/preorderDetail-generate-order.html',
-                  {'title': f'Передзамовлення № {order_id}', 'order': order, 'orderForm': orderForm, 'supplies': supplies_in_order, 'isOrders': True, 'uncompleted_orders': uncompleted_orders})
+    rows = build_rows(order, request.POST if request.method == 'POST' else None)
+    groups = [row['group'] for row in rows]
+    return render(request, 'supplies/orders/preorderDetail-generate-order.html', {
+        'title': f'Замовлення з передзамовлення № {order_id}',
+        'order': order,
+        'rows': rows,
+        'row_tabs': [
+            {'value': '', 'label': 'Всі', 'count': len(rows)},
+            {'value': 'pick', 'label': 'Можна зібрати', 'count': groups.count('pick')},
+            {'value': 'placed', 'label': 'Уже в замовленні', 'count': groups.count('placed')},
+            {'value': 'wait', 'label': 'Немає на складі', 'count': groups.count('wait')},
+            {'value': 'done', 'label': 'Поставлено', 'count': groups.count('done')},
+        ],
+        'can_pick_any': 'pick' in groups,
+        'posted': request.POST,
+        'uncompleted_orders': order.place.order_set.filter(isComplete=False).order_by('-id'),
+        'comment_max': ORDER_COMMENT_MAX,
+        'back_url': _safe_back_url(request, '/preorders'),
+        'isPreordersTab': True,
+    })
 
 
 def _place_list_for_client_cards(place_qs):
@@ -3670,25 +3163,62 @@ def _clients_info_filtered_places(request):
     return placeFilter, placeFilter.qs.order_by('-id')
 
 
-CLIENTS_LIST_PAGE_SIZE = 10
+CLIENTS_LIST_PAGE_SIZE = 24
+
+CLIENTS_FILTER_FIELDS = ('isPrivatePlace', 'search', 'city_ref', 'is_has_options_button', 'preorder_filter')
 
 
-@login_required(login_url='login')
-@allowed_users(allowed_roles=['admin', 'empl'])
-def clientsInfo(request):
+def _clients_list_context(request):
+    """Сторінка списку клієнтів: спільне для /clientsInfo і для оновлення фільтрами."""
     placeFilter, place_filtered = _clients_info_filtered_places(request)
-    paginator = Paginator(place_filtered, CLIENTS_LIST_PAGE_SIZE)
-    page_number = request.GET.get('page')
-    place_page = paginator.get_page(page_number)
+    place_page = Paginator(place_filtered, CLIENTS_LIST_PAGE_SIZE).get_page(request.GET.get('page'))
     page_ids = [p.pk for p in place_page.object_list]
     if page_ids:
         annotated_by_id = {
             p.pk: p for p in _place_list_for_client_cards(Place.objects.filter(pk__in=page_ids))
         }
         place_page.object_list = [annotated_by_id[pk] for pk in page_ids if pk in annotated_by_id]
-    return render(request, 'supplies/clients/clientsList.html',
-                  {'title': f'Клієнти', 'clients': place_page, 'placeFilter': placeFilter,
-                   'isClients': True})
+    query = urlencode([
+        (key, value) for key in CLIENTS_FILTER_FIELDS for value in request.GET.getlist(key) if value
+    ])
+    # Українська абетка: порядок у базі залежить від її налаштувань сортування.
+    empty, *cities = placeFilter.form.fields['city_ref'].choices
+    city_choices = [empty] + sorted(cities, key=lambda choice: uk_sort_key(choice[1]))
+    return {
+        'clients': place_page, 'placeFilter': placeFilter,
+        'clients_query': query, 'city_choices': city_choices,
+    }
+
+
+@login_required(login_url='login')
+@allowed_users(allowed_roles=['admin', 'empl'])
+def clientsInfo(request):
+    totals = Place.objects.aggregate(
+        total=Count('id'), private=Count('id', filter=Q(isPrivatePlace=True)))
+    return render(request, 'supplies/clients/clientsList.html', {
+        'title': 'Клієнти',
+        'isClients': True,
+        'client_tabs': [
+            {'label': 'Всі', 'value': '', 'count': totals['total']},
+            {'label': 'Приватні', 'value': '1', 'count': totals['private']},
+            {'label': 'Державні', 'value': '0', 'count': totals['total'] - totals['private']},
+        ],
+        'selected_options': request.GET.getlist('is_has_options_button'),
+        **_clients_list_context(request),
+    })
+
+
+@login_required(login_url='login')
+@allowed_users(allowed_roles=['admin', 'empl'])
+def clients_list_refresh(request):
+    """Лише список: фільтри й сторінки на /clientsInfo без перезавантаження."""
+    context = _clients_list_context(request)
+    params = [context['clients_query']] if context['clients_query'] else []
+    if context['clients'].number > 1:
+        params.append(f"page={context['clients'].number}")
+    response = render(request, 'partials/clients/clients_panel.html', context)
+    response['HX-Replace-Url'] = '/clientsInfo' + ('?' + '&'.join(params) if params else '')
+    return response
 
 
 @login_required(login_url='login')
@@ -3700,80 +3230,42 @@ def clientsInfo_analytics(request):
 
 @login_required(login_url='login')
 def serviceNotes(request):
-    form = ServiceNoteForm()
-    if request.method == 'POST':
-        form = ServiceNoteForm(request.POST)
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.from_user = CustomUser.objects.get(pk=request.user.id)
-            obj.save()
-            return redirect('/serviceNotes')
+    note_filter = ServiceNotesFilter(
+        request.GET, queryset=visible_to(request.user, ServiceNote.objects.order_by('-id')))
+    return render(request, 'supplies/service/serviceNotes.html', {
+        'title': 'Сервісні записи',
+        'notes': Paginator(servicenotes_list_queryset(note_filter.qs), 30).get_page(request.GET.get('page')),
+        'filter': note_filter,
+        'is_filtered': any(request.GET.get(name) for name in ('q', 'from_user', 'for_place')),
+    })
 
-    serviceFilters = ServiceNotesFilter(request.GET, queryset=ServiceNote.objects.all().order_by('-id'))
-    serviceNotes = servicenotes_list_queryset(serviceFilters.qs)
-    return render(request, 'supplies/service/serviceNotes.html',
-                  {'title': f'Сервiсні записи', 'serviceNotes': serviceNotes,
-                   'form': form, 'serviceFilters': serviceFilters, 'isService': True})
-    
-    
+
 @login_required(login_url='login')
-@allowed_users(allowed_roles=['admin'])
-    
-        
-
-@login_required
 @allowed_users(allowed_roles=['admin', 'empl'])
 def analytics_report(request, place_id):
-    place = get_object_or_404(Place, id=place_id)
-    # Отримуємо аналітичний звіт
-    report = PreorderAnalytics(place).get_analytics_report()
-    
-    context = {
-        'title': f'Аналітика передзамовлень для:\n{ place.get_place_name() }',
-        'report': report}
-    return render(request, 'supplies/analytics_report.html', context)
+    place = get_object_or_404(Place.objects.select_related('city_ref'), id=place_id)
+    return _preorder_analytics_page(request, place, back_url=_clients_back_url(request), isClients=True)
 
-@login_required
-@allowed_users(allowed_roles=['admin', 'empl'])
 
-@login_required
+@login_required(login_url='login')
 def analytics_preorders_list_for_client(request):
-    place_id = request.user.get_user_place_id()
-    place = get_object_or_404(Place, id=place_id)
-    analytics = PreorderAnalytics(place)
-    report = analytics.get_analytics_report()
-    booked_list_exist = SupplyInBookedOrder.objects.filter(supply_for_place=place).exists()
-    
-    # Отримуємо всі передзамовлення для цього місця
-    preorders = PreOrder.objects.filter(place=place).order_by('-dateCreated')
-    
-    # Отримуємо всі товари з передзамовлень, згруповані за generalSupply
-    preorder_items = SupplyInPreorder.objects.filter(
-        supply_for_order__in=preorders
-    ).values(
-        'generalSupply',
-        'generalSupply__name',
-        'generalSupply__package_and_tests',
-        'generalSupply__category__name'
-    ).annotate(
-        total_quantity=Sum('count_in_order'),
-        last_order_date=Max('supply_for_order__dateCreated')
-    ).order_by('-total_quantity')
-    
-    # Отримуємо аналітичний звіт
-    report = PreorderAnalytics(place).get_analytics_report()
-    
-    context = {
+    """Аналітика передзамовлень власної організації клієнта."""
+    place = request.user.place_set.select_related('city_ref').order_by('id').first()
+    return _preorder_analytics_page(
+        request, place, isAnalytics=True, isHome=True,
+        booked_list_exist=SupplyInBookedOrder.objects.filter(supply_for_place=place).exists() if place else False)
+
+
+def _preorder_analytics_page(request, place, **extra):
+    report = PreorderAnalytics(place).get_analytics_report() if place else None
+    expected = report and report['next_predicted_order']
+    return render(request, 'supplies/clients/preorder_analytics.html', {
         'title': 'Аналітика передзамовлень',
+        'place': place,
         'report': report,
-        'preorders': preorders,
-        'preorder_items': preorder_items,
-        'place_id': place_id,
-        'booked_list_exist': booked_list_exist,
-        'isAnalytics': True,
-        'isAll': False,
-        'isBookedList': False}
-    return render(request, 'supplies/clients/analytics_preorders_list.html', context)
+        'is_overdue': bool(expected) and expected < timezone.localdate(),
+        **extra,
+    })
 
 
 def teams_reminders_task():
@@ -3917,10 +3409,11 @@ def merge_orders(orders, user):
         preorders_by_key = defaultdict(list)
         for sio in orders_with_preorder:
             # Get the PreOrder associated with this SupplyInPreorder
-            key = (sio.supply_in_preorder, sio.supply)  # Create a tuple as composite key
+            # бронь окремо від складу: бронювання зменшується на кількість свого рядка
+            key = (sio.supply_in_preorder, sio.supply, sio.supply_in_booked_order)
             preorders_by_key[key].append(sio)
             
-        for (preorder, supply), sio_list in preorders_by_key.items():
+        for sio_list in preorders_by_key.values():
             total_count = sum(sio.count_in_order for sio in sio_list)
             template_sio = sio_list[0]
             

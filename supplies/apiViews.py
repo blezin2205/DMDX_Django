@@ -20,14 +20,16 @@ import jwt
 from datetime import datetime, timedelta
 from django.conf import settings
 from rest_framework.pagination import PageNumberPagination
+from .access import visible_to
 from .backends import JWTAuthentication
 from .NPViews import (
     get_np_delivery_details,
-    get_order_status,
+    np_tracking_finished,
     get_parsels_status_data,
     refresh_np_tracking_for_orders_batch,
     threading_create_np_document_async,
 )
+from .np_waybills import filter_orders_by_np_state
 from .topbar_cart_counts import queryset_orders_with_uncompleted_np_tracking
 from .views import update_order_status_core, _orders_list_queryset, _orders_default_ordering, _place_list_for_client_cards
 from .filters import PlaceFilter
@@ -1036,7 +1038,7 @@ class DesktopCartCheckoutOptionsAPIView(APIView):
         place_id = request.query_params.get('place_id')
         if not place_id:
             return Response({'error': 'place_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-        place = Place.objects.filter(id=place_id).select_related('city_ref').first()
+        place = visible_to(request.user, Place.objects.filter(id=place_id)).select_related('city_ref').first()
         if not place:
             return Response({'error': 'Place not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1087,7 +1089,7 @@ class DesktopPrecartCheckoutOptionsAPIView(APIView):
         place_id = request.query_params.get('place_id')
         if not place_id:
             return Response({'error': 'place_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-        place = Place.objects.filter(id=place_id).select_related('city_ref').first()
+        place = visible_to(request.user, Place.objects.filter(id=place_id)).select_related('city_ref').first()
         if not place:
             return Response({'error': 'Place not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1230,18 +1232,18 @@ class DesktopSupplyHistoryAPIView(APIView):
             return Response({'error': 'General supply not found'}, status=status.HTTP_404_NOT_FOUND)
 
         in_orders = (
-            general_supply.inGeneralSupp.all()
+            visible_to(request.user, general_supply.inGeneralSupp.all())
             .select_related('supply_for_order__place__city_ref')
             .order_by('-id')[:60]
         )
         in_preorders = (
-            general_supply.supplyinpreorder_set.all()
+            visible_to(request.user, general_supply.supplyinpreorder_set.all())
             .select_related('supply_for_order__place__city_ref')
             .order_by('-id')[:60]
         )
         in_deliveries = general_supply.deliverysupplyincart_set.all().order_by('-id')[:60]
         in_booked = (
-            general_supply.supplyinbookedorder_set.all()
+            visible_to(request.user, general_supply.supplyinbookedorder_set.all())
             .select_related('supply_for_place__city_ref', 'supply')
             .order_by('-id')[:60]
         )
@@ -1493,7 +1495,7 @@ class SuppliesInOrderView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
     
     def get(self, request, order_id):
-        order = Order.objects.filter(id=order_id).first()
+        order = visible_to(request.user, Order.objects.filter(id=order_id)).first()
         if not order:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1553,10 +1555,7 @@ def _serialize_order_for_api(order):
 
     place = order.place
     has_np_setup = bool(place and place.address_NP and place.worker_NP)
-    show_np_create = False
-    if has_np_setup and not order.isComplete:
-        if parsel_delivery_status in (1, 2) or not has_status_np:
-            show_np_create = True
+    show_np_create = has_np_setup and not order.isComplete   # накладних може бути кілька
 
     related_preorders = [
         _serialize_preorder_brief(preorder)
@@ -1660,12 +1659,7 @@ def _apply_orders_api_filters(orders, query_params):
 
     np_delivery_state = (query_params.get('np_delivery_state') or '').strip()
     if np_delivery_state in ('0', '1'):
-        np_for_order = StatusNPParselFromDoucmentID.objects.filter(for_order_id=OuterRef('pk'))
-        if np_delivery_state == '1':
-            orders = orders.filter(Exists(np_for_order.filter(status_code='9')))
-        else:
-            excluded_status_codes = [1, 2, 3, 4, 41, 5, 6, 7, 8, 10, 11, 12, 101, 102, 103, 104, 105, 106, 111, 112]
-            orders = orders.filter(Exists(np_for_order.filter(status_code__in=excluded_status_codes)))
+        orders = filter_orders_by_np_state(orders, np_delivery_state)
 
     place_id = query_params.get('place_id')
     if place_id:
@@ -1735,7 +1729,8 @@ class DesktopPreordersApiView(APIView):
 
     def get(self, request):
         preorders = (
-            PreOrder.objects.select_related('place', 'place__city_ref', 'userCreated')
+            visible_to(request.user, PreOrder.objects.all())
+            .select_related('place', 'place__city_ref', 'userCreated')
             .order_by('-isPinned', '-id')
         )
 
@@ -1849,7 +1844,7 @@ class SuppliesInPreorderView(APIView):
 
     def get(self, request, preorder_id):
         preorder = (
-            PreOrder.objects.filter(id=preorder_id)
+            visible_to(request.user, PreOrder.objects.filter(id=preorder_id))
             .select_related('place', 'place__city_ref', 'userCreated')
             .first()
         )
@@ -1979,7 +1974,7 @@ class DesktopOrderMetaAPIView(APIView):
 
     def get(self, request, order_id):
         order = (
-            Order.objects.filter(id=order_id)
+            visible_to(request.user, Order.objects.filter(id=order_id))
             .select_related('place', 'place__city_ref', 'userCreated', 'userSent', 'for_preorder')
             .prefetch_related('statusnpparselfromdoucmentid_set', 'npdeliverycreateddetailinfo_set')
             .first()
@@ -2049,7 +2044,7 @@ class DesktopOrderPinnedAPIView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def post(self, request, order_id):
-        order = Order.objects.filter(id=order_id).first()
+        order = visible_to(request.user, Order.objects.filter(id=order_id)).first()
         if not order:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2064,7 +2059,7 @@ class DesktopOrderCompleteAPIView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def post(self, request, order_id):
-        order = Order.objects.filter(id=order_id).first()
+        order = visible_to(request.user, Order.objects.filter(id=order_id)).first()
         if not order:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2097,7 +2092,7 @@ class DesktopOrderNPRefreshAPIView(APIView):
         return self._refresh(request, order_id)
 
     def _refresh(self, request, order_id):
-        order = Order.objects.filter(id=order_id).first()
+        order = visible_to(request.user, Order.objects.filter(id=order_id)).first()
         if not order:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2127,8 +2122,7 @@ def _serialize_np_uncompleted_rows(orders_list):
     rows = []
     for order in orders_list:
         parsels_status_data = get_parsels_status_data(order)
-        has_status, status_code = get_order_status(order)
-        no_more_update = bool(has_status and status_code in (2, 9))
+        no_more_update = np_tracking_finished(order)
         place = order.place
         rows.append(
             {
@@ -2361,7 +2355,7 @@ class DesktopOrderNPFormAPIView(APIView):
             return Response({'error': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
 
         order = (
-            Order.objects.filter(id=order_id)
+            visible_to(request.user, Order.objects.filter(id=order_id))
             .select_related('place', 'place__city_ref', 'place__address_NP', 'place__worker_NP')
             .first()
         )
@@ -2385,7 +2379,7 @@ class DesktopOrderNPCreateAPIView(APIView):
         if not (request.user.is_staff or request.user.groups.filter(name='empl').exists()):
             return Response({'error': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
 
-        order = Order.objects.filter(id=order_id).select_related('place').first()
+        order = visible_to(request.user, Order.objects.filter(id=order_id)).select_related('place').first()
         if not order:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
         if order.isComplete:
@@ -2536,7 +2530,7 @@ class DesktopClientDevicesApiView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def get(self, request, place_id):
-        place = Place.objects.filter(id=place_id).select_related('city_ref').first()
+        place = visible_to(request.user, Place.objects.filter(id=place_id)).select_related('city_ref').first()
         if not place:
             return Response({'error': 'Client not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2570,7 +2564,7 @@ class DesktopClientServiceNotesApiView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def get(self, request, place_id):
-        place = Place.objects.filter(id=place_id).select_related('city_ref').first()
+        place = visible_to(request.user, Place.objects.filter(id=place_id)).select_related('city_ref').first()
         if not place:
             return Response({'error': 'Client not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2606,7 +2600,7 @@ class DesktopClientBookedSuppliesApiView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def get(self, request, place_id):
-        place = Place.objects.filter(id=place_id).select_related('city_ref').first()
+        place = visible_to(request.user, Place.objects.filter(id=place_id)).select_related('city_ref').first()
         if not place:
             return Response({'error': 'Client not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2875,7 +2869,7 @@ class DesktopDevicesApiView(APIView):
     authentication_classes = [TokenAuthentication, JWTAuthentication]
 
     def get(self, request):
-        queryset = devices_list_queryset(Device.objects.all().order_by('-id'))
+        queryset = devices_list_queryset(visible_to(request.user, Device.objects.all()).order_by('-id'))
 
         try:
             page_size = int(request.query_params.get('page_size', 20))
@@ -3089,7 +3083,7 @@ class SupplyHoldInfoView(APIView):
             hold_info = []
             
             # Get regular orders that have this supply on hold
-            orders_with_supply = supply.inSupply.filter(
+            orders_with_supply = visible_to(request.user, supply.inSupply.all()).filter(
                 supply_for_order__isComplete=False
             ).select_related('supply_for_order__place__city_ref')
             
@@ -3108,7 +3102,7 @@ class SupplyHoldInfoView(APIView):
                 })
             
             # Get booked orders that have this supply on hold
-            booked_orders_with_supply = supply.supplyinbookedorder_set.select_related(
+            booked_orders_with_supply = visible_to(request.user, supply.supplyinbookedorder_set.all()).select_related(
                 'supply_for_place__city_ref'
             ).all()
             

@@ -1,0 +1,25 @@
+{% load myapp_extras %}{% comment %}
+Дії над замовленням: накладна НП і відправка. Вибір для масових дій — _order_select.html.
+Однакові у плитках, рядках і таблиці.
+{% endcomment %}
+{% if request.user.is_staff and not order.isComplete %}
+    {% if order.place.address_NP and order.place.worker_NP %}
+        <span id="np_create_ID_button_subscribe_{{ order.id }}"
+              class="oc-np-slot"
+              hx-get="{% url 'np_create_ID_button_subscribe' order.id %}"
+              hx-trigger="np_create_ID_button_subscribe{{ order.id }} from:body">
+            {% include 'partials/delivery/np_create_ID_button.html' %}
+        </span>
+    {% endif %}
+
+    <button class="oc-iconbtn oc-iconbtn--primary"
+            type="button"
+            title="Відправити замовлення №{{ order.id }}"
+            {% if disable_order_confirmation_send_action %}
+            onclick="updateOrderStatus({{ order.id }})"
+            {% else %}
+            onclick="if(confirm('Замовлення №{{ order.id }}\n{{ order.place.name|escapejs }}, {{ order.place.city_ref.name|escapejs }}\n\n Ви впевнені, що хочете відправити це замовлення?')) { updateOrderStatus({{ order.id }}) }"
+            {% endif %}>
+        <i class="bi bi-send"></i>
+    </button>
+{% endif %}

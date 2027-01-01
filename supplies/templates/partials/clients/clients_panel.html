@@ -1,0 +1,42 @@
+{% load myapp_extras %}{% comment %}Список клієнтів із пагінацією: і для сторінки, і для оновлення фільтрами.{% endcomment %}
+<div class="oc cl">
+{% if clients.paginator.count %}
+    <div class="cl-count">
+        <span>Знайдено: {{ clients.paginator.count }}</span>
+        {% if clients.paginator.num_pages > 1 %}<span>стор. {{ clients.number }} з {{ clients.paginator.num_pages }}</span>{% endif %}
+    </div>
+    <div class="cl-grid">
+        {% for client in clients %}{% include 'partials/clients/client_card.html' %}{% endfor %}
+    </div>
+{% else %}
+    <div class="oc-empty">
+        <i class="bi bi-people"></i>
+        <p>За цими умовами клієнтів немає.</p>
+        <button type="button" class="crm-btn" data-clients-reset>Скинути фільтри</button>
+    </div>
+{% endif %}
+</div>
+{% if clients.paginator.num_pages > 1 %}
+<nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
+    <div class="btn-group home-view-switch home-pagination" role="group">
+        {% if clients.has_previous %}
+            <a class="btn home-view-btn" href="{% my_url clients.previous_page_number 'page' clients_query %}" data-clients-page title="Попередня сторінка">&laquo;</a>
+        {% else %}
+            <span class="btn home-view-btn disabled" aria-disabled="true">&laquo;</span>
+        {% endif %}
+        {% pagination_page_numbers clients 5 as clients_page_nums %}
+        {% for n in clients_page_nums %}
+            {% if clients.number == n %}
+                <span class="btn home-view-btn active" aria-current="page">{{ n }}</span>
+            {% else %}
+                <a class="btn home-view-btn" href="{% my_url n 'page' clients_query %}" data-clients-page>{{ n }}</a>
+            {% endif %}
+        {% endfor %}
+        {% if clients.has_next %}
+            <a class="btn home-view-btn" href="{% my_url clients.next_page_number 'page' clients_query %}" data-clients-page title="Наступна сторінка">&raquo;</a>
+        {% else %}
+            <span class="btn home-view-btn disabled" aria-disabled="true">&raquo;</span>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}

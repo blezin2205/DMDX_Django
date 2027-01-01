@@ -1,0 +1,19 @@
+{# Нове чи існуюче замовлення, дата відправки, коментар. Очікує uncompleted_orders, posted, comment_max; tomorrow — кнопка «Завтра». Скрипт: order-bar.js #}
+{% if uncompleted_orders %}
+<div class="go-field go-target">
+    <div class="go-seg" role="group" aria-label="Куди додати">
+        <input type="radio" name="orderAction" id="createNewOrder" value="new"{% if posted.orderAction != 'existing' %} checked{% endif %}><label for="createNewOrder">Нове</label>
+        <input type="radio" name="orderAction" id="addToExisting" value="existing"{% if posted.orderAction == 'existing' %} checked{% endif %}><label for="addToExisting">До існуючого</label>
+    </div>
+    <select name="uncompleted_orders" id="uncompleted_orders" aria-label="Існуюче замовлення" hidden>
+        {% for item in uncompleted_orders %}<option value="{{ item.id }}"{% if posted.uncompleted_orders == item.id|stringformat:"d" %} selected{% endif %}>№{{ item.id }} від {{ item.dateCreated|date:"d.m.Y" }}{% if item.comment %} · {{ item.comment|truncatechars:30 }}{% endif %}</option>{% endfor %}
+    </select>
+</div>
+{% endif %}
+<div class="go-field go-date">
+    <label for="id_dateToSend">Відправити</label>
+    <input type="date" name="dateToSend" id="id_dateToSend" value="{{ posted.dateToSend }}" min="{% now 'Y-m-d' %}">
+    <button type="button" class="go-day" data-day="0" aria-pressed="false">Сьогодні</button>
+    {% if tomorrow %}<button type="button" class="go-day" data-day="1" aria-pressed="false">Завтра</button>{% endif %}
+</div>
+<input type="text" class="go-comment" name="comment" maxlength="{{ comment_max }}" value="{{ posted.comment }}" placeholder="Коментар" aria-label="Коментар">

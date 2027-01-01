@@ -1,0 +1,26 @@
+{% load myapp_extras %}{% load orders_collection %}{% orders_next_url as next_url %}
+<article id="preorder_preview_cell{{ order.id }}" class="oc-tile {{ order|preorder_state_class }}">
+    <div class="oc-tile-top">
+        {% include 'partials/preorders/_preorder_select.html' %}
+        <a class="oc-id" href="{% url 'preorderDetail' order.id %}?next={{ next_url|urlencode }}">{% if order.isPreorder %}№{{ order.id }}{% else %}Договір {{ order.id }}{% endif %}</a>
+        <span class="oc-tile-top-end">
+            <span class="oc-num oc-date" title="Дата створення">{{ order.dateCreated|date:"d.m.Y" }}</span>
+            {% include 'partials/preorders/_preorder_pin.html' %}
+        </span>
+    </div>
+
+    <a class="oc-tile-link" href="{% url 'preorderDetail' order.id %}?next={{ next_url|urlencode }}">
+        <span class="oc-org">{{ order.place.name }}</span>
+        {% if order.place.city_ref.name %}<span class="oc-city">{{ order.place.city_ref.name }}</span>{% endif %}
+        <span class="oc-badges">{% include 'partials/preorders/_preorder_chips.html' %}</span>
+        {% if order.comment %}
+            <span class="oc-note" title="{{ order.comment }}"><i class="bi bi-chat-left-text"></i><span>{{ order.comment }}</span></span>
+        {% endif %}
+    </a>
+
+    <div class="oc-tile-foot">
+        <span class="oc-avatar {% if order.userCreated.isClient %}oc-avatar--client{% endif %}" title="Створив: {{ order.userCreated|user_full_name }}">{{ order.userCreated|user_initials }}</span>
+        <span class="oc-foot-name">{{ order.userCreated|user_full_name }}</span>
+        <span class="oc-row-actions">{% include 'partials/preorders/_preorder_actions.html' %}</span>
+    </div>
+</article>

@@ -1,0 +1,8 @@
+<input type="hidden" name="ordering" value="{{ home_ordering }}">
+{# hx-select саме на посиланні: вкладки замінюються раніше, ніж htmx його читає, і успадкування губиться #}
+{% for tab in stock_tabs %}
+<a href="?{{ tab.query }}" hx-get="?{{ tab.query }}" hx-select="#home-results" id="home-tab-{{ tab.value|default:'all' }}"
+   class="crm-tab{% if tab.tone %} crm-tab--{{ tab.tone }}{% endif %}"{% if tab.active %} aria-current="true"{% endif %}>
+    {{ tab.label }}{% if tab.count is not None %}<span class="crm-tab-count">{{ tab.count }}</span>{% endif %}
+</a>
+{% endfor %}

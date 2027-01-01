@@ -1,0 +1,7 @@
+{% load static %}
+<div class="modal fade" id="orderDeleteModal" tabindex="-1" aria-labelledby="orderDeleteModalLabel" aria-hidden="true" data-url="{% url 'order_delete_modal' %}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down md-lg">
+        <div class="modal-content crm oc" id="orderDeleteModalContent"></div>
+    </div>
+</div>
+<script src="{% static 'js/order-delete.js' %}"></script>

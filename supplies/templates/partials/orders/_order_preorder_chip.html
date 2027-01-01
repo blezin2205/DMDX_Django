@@ -1,0 +1,1 @@
+<span class="oc-chip" title="{% if preorder.isPreorder %}Передзамовлення{% else %}Договір{% endif %} №{{ preorder.id }}{% if preorder.comment %} — {{ preorder.comment }}{% endif %}"><i class="bi {% if preorder.isPreorder %}bi-clock-history{% else %}bi-clipboard2{% endif %}"></i>{% if preorder.isPreorder %}Передзам.{% else %}Договір{% endif %} {{ preorder.id }}</span>

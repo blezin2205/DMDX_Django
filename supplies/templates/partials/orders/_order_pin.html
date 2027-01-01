@@ -1,0 +1,10 @@
+{% load myapp_extras %}{% if request.user|has_group:"empl" or request.user.is_staff %}
+<button type="button"
+        class="oc-pin"
+        data-pinned="{% if order.isPinned %}1{% else %}0{% endif %}"
+        title="{% if order.isPinned %}Відкріпити{% else %}Закріпити{% endif %} замовлення"
+        aria-label="{% if order.isPinned %}Відкріпити{% else %}Закріпити{% endif %} замовлення №{{ order.id }}"
+        onclick="event.preventDefault(); event.stopPropagation(); toggle_order_pinned_status({{ order.id }}, {% if order.isPinned %}false{% else %}true{% endif %})">
+    <i class="bi bi-pin-angle-fill"></i>
+</button>
+{% endif %}

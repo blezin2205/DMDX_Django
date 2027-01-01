@@ -3,6 +3,7 @@ from ..models import *
 from django.utils import timezone
 from datetime import datetime
 import re
+from ..query_utils import uk_sort_key
 from ..user_request_cache import (
     ensure_user_group_names,
     order_in_cart_supply_counts,
@@ -10,6 +11,13 @@ from ..user_request_cache import (
 )
 
 register = template.Library()
+
+
+@register.filter
+def uk_sorted(choices):
+    """Варіанти випадайки за українською абеткою; порожній («Всі») лишається першим."""
+    return sorted(choices, key=lambda choice: (choice[0] != '', uk_sort_key(choice[1])))
+
 
 
 def _coerce_pk(value):
@@ -112,6 +120,12 @@ def has_group(user, group_name):
     if not getattr(user, 'is_authenticated', False):
         return False
     return group_name in ensure_user_group_names(user)
+
+
+@register.filter(name='is_team')
+def is_team(user):
+    """Працівник (не клієнт): адміністратор або група empl."""
+    return bool(getattr(user, 'is_staff', False)) or has_group(user, 'empl')
 
 
 

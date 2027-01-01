@@ -1,0 +1,51 @@
+/* Сторінки клієнта: каталог товарів і аналітика передзамовлень. Таблиця — home-stock.css, показники — supply-stats.css. */
+.cp-table .col-name { min-width: 260px; max-width: none; width: 34%; }
+.cp-table--stats .col-name { min-width: 200px; width: 24%; }
+.cp-table td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cp-table .cp-cart { width: 76px; white-space: nowrap; }
+.cp-table .cp-cart #precart-badge { display: inline-flex; }
+.cp-main b { color: var(--oc-accent); font-size: .95rem; }
+.cp-photo { margin-left: 5px; color: var(--oc-muted); font-size: .9rem; }
+.cp-photo:hover { color: var(--oc-accent); }
+
+.cp-kpis { grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; }
+.cp-kpis small { display: block; color: var(--crm-muted); font-size: .78rem; }
+.cp-overdue dd, .cp-overdue small { color: var(--oc-amber); }
+.cp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.cp-bar h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.cp-bar h2 span { margin-left: 4px; color: var(--crm-muted); font-size: .88rem; font-weight: 600; }
+.cp-bar .crm-search { flex: 0 1 340px; }
+.cp-hint { max-width: 92ch; margin: 4px 0 8px; color: var(--crm-muted); font-size: .84rem; line-height: 1.45; }
+.cp-none { padding: 24px 12px; color: var(--oc-muted); text-align: center; }
+
+#cp-error { position: fixed; left: 50%; bottom: 20px; z-index: 1080; width: max-content; max-width: min(560px, calc(100vw - 24px)); margin: 0; padding: 10px 16px; transform: translateX(-50%); border: 1px solid #b3281e; border-radius: 9px; background: #fce7e4; box-shadow: 0 8px 28px rgba(16, 32, 54, .22); color: #b3281e; font-size: .88rem; font-weight: 600; white-space: pre-line; }
+#cp-error[hidden] { display: none; }
+
+.cp-table--stats td[data-label] { overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 1299.98px) {
+    .cp-table--stats > thead > tr > th { white-space: normal; line-height: 1.25; }
+    .cp-table--stats .col-name { min-width: 150px; }
+    .cp-table--stats .cp-cart { width: 52px; }
+}
+
+@media (max-width: 991.98px) {
+    .cp-kpis { grid-template-columns: repeat(2, 1fr); }
+    .cp-kpis .ss-kpi:last-child { grid-column: auto; }
+}
+
+/* телефон: рядок стає карткою, кошик праворуч */
+@media (max-width: 767.98px) {
+    .cp-table, .cp-table > tbody { display: block; }
+    .cp-table > thead { display: none; }
+    .cp-table > tbody > tr:not([hidden]) { position: relative; display: flex; flex-wrap: wrap; gap: 2px 12px; height: auto; padding: 9px 56px 9px 0; border-bottom: 1px solid var(--oc-line-soft); }
+    .cp-table > tbody > tr > th, .cp-table > tbody > tr > td { width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .cp-table > tbody > tr > .col-name { flex: 0 0 100%; width: 100%; min-width: 0; padding: 0; font-size: .92rem; }
+    .cp-table > tbody > tr > td { color: var(--oc-muted); font-size: .82rem; }
+    .cp-table > tbody > tr > td:empty { display: none; }
+    .cp-table td[data-label]::before { content: attr(data-label) " "; }
+    .cp-table--stats td[data-label] { color: var(--oc-ink); font-weight: 600; }
+    .cp-table--stats td[data-label]::before { color: var(--oc-muted); font-weight: 400; }
+    .cp-table > tbody > tr > .cp-cart { position: absolute; top: 9px; right: 0; width: auto; }
+    #home-results .cp-table .add-btn { min-width: 42px !important; height: 38px; font-size: .95rem; }
+    .cp-bar .crm-search { flex: 1 1 100%; }
+}

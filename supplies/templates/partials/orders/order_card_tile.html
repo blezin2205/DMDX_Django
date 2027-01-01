@@ -1,0 +1,32 @@
+{% load orders_collection %}{% orders_next_url as next_url %}
+<article id="order_preview_cell{{ order.id }}"
+         class="oc-tile {{ order|order_state_class }}"
+         data-order-id="{{ order.id }}"
+         data-order-number="№{{ order.id }}"
+         data-order-place="{{ order.place.name }}{% if order.place.city_ref.name %}, {{ order.place.city_ref.name }}{% endif %}"
+         data-order-comment="{{ order.comment|default:'' }}">
+    <div class="oc-tile-top">
+        {% include 'partials/orders/_order_select.html' %}
+        <a class="oc-id" href="{% url 'orderDetail' order.id 0 %}?next={{ next_url|urlencode }}">№{{ order.id }}</a>
+        {% if order.isMerged %}<i class="bi bi-intersect oc-merged" title="Об'єднане замовлення"></i>{% endif %}
+        <span class="oc-tile-top-end">
+            <span class="oc-num oc-date" title="Дата створення">{{ order.dateCreated|date:"d.m.Y" }}</span>
+            {% include 'partials/orders/_order_pin.html' %}
+        </span>
+    </div>
+
+    <a class="oc-tile-link" href="{% url 'orderDetail' order.id 0 %}?next={{ next_url|urlencode }}">
+        <span class="oc-org">{{ order.place.name }}</span>
+        {% if order.place.city_ref.name %}<span class="oc-city">{{ order.place.city_ref.name }}</span>{% endif %}
+        <span class="oc-badges">{% include 'partials/orders/_order_chips.html' %}</span>
+        {% if order.comment %}
+            <span class="oc-note" title="{{ order.comment }}"><i class="bi bi-chat-left-text"></i><span>{{ order.comment }}</span></span>
+        {% endif %}
+    </a>
+
+    <div class="oc-tile-foot">
+        <span class="oc-avatar {% if order.isClientCreated %}oc-avatar--client{% endif %}" title="Створив: {{ order.userCreated|user_full_name }}{% if order.userSent %} · Відправив: {{ order.userSent|user_full_name }}{% endif %}">{{ order.userCreated|user_initials }}</span>
+        <span class="oc-foot-name">{{ order.userCreated|user_full_name }}</span>
+        <span class="oc-row-actions">{% include 'partials/orders/_order_actions.html' %}</span>
+    </div>
+</article>

@@ -1,0 +1,5 @@
+{% if error %}<p class="np-hint np-hint--bad" role="alert">{{ error }}</p>
+{% elif rows %}<div class="np-options">{% for row in rows %}<button type="button" hx-post="{% url 'np-address-step' %}" hx-vals='{"streetRef": "{{ row.Ref|escapejs }}", "streetName": "{% if row.StreetsType %}{{ row.StreetsType|escapejs }} {% endif %}{{ row.Description|escapejs }}"}' hx-target="#np-address">{% if row.StreetsType %}{{ row.StreetsType }} {% endif %}{{ row.Description }}</button>{% endfor %}</div>
+{% if more %}<p class="np-hint">Показано перші {{ rows|length }}. Уточніть пошук, якщо потрібного немає.</p>{% endif %}
+{% elif short %}{% if text %}<p class="np-hint">Введіть щонайменше 2 літери.</p>{% endif %}
+{% else %}<p class="np-hint">{% if doors %}Вулицю{% else %}Відділення{% endif %} не знайдено.</p>{% endif %}

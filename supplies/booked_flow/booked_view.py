@@ -2,36 +2,28 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponseRedirect, HttpResponse
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, F, Sum
+from django.contrib import messages
+from django.db.models.functions import Greatest
+from django.views.decorators.http import require_http_methods, require_POST
 from django_htmx.http import trigger_client_event
 from xlsxwriter.workbook import Workbook
 from ..analytics import build_booked_supplies_analytics
 from ..models import *
+from ..access import client_sees_only_own, visible_to
+from ..np_waybills import delete_order_waybills
+from ..generate_order import ORDER_COMMENT_MAX, GenerateOrderError, booked_cart_rows, create_order_from_booked_cart
 from ..serializers import *
 from ..filters import *
 from ..forms import *
 from ..tasks import *
 from ..views import *
+from ..views import _cart_back_url, _safe_back_url
 from ..topbar_cart_counts import topbar_cart_count_context
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from django.utils.http import url_has_allowed_host_and_scheme
-
-def _safe_redirect_target(request, explicit_next=None, default='/'):
-    """Return safe redirect URL preferring explicit next, then HTTP referer."""
-    candidate = explicit_next or request.GET.get('next')
-    if candidate and url_has_allowed_host_and_scheme(candidate, allowed_hosts={request.get_host()}):
-        return candidate
-
-    referer = request.META.get('HTTP_REFERER', '')
-    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
-        parsed = urlparse(referer)
-        if parsed.path:
-            redirect_path = parsed.path
-            if parsed.query:
-                redirect_path = f'{redirect_path}?{parsed.query}'
-            return redirect_path
-
-    return default
-
 
 def _booked_supply_rows_queryset(qs):
     """Рядки броні в таблиці: select_related замість N+1 на supply, place, category, cart."""
@@ -40,80 +32,105 @@ def _booked_supply_rows_queryset(qs):
         'generalSupply__category',
         'supply',
         'supply_for_place',
+        'supply_in_preorder',
         'bookedsupplyinorderincart',
     ).order_by('generalSupply__name', 'id')
 
 
+def _staff_only(request):
+    """Змінює бронь лише персонал: клієнт бачить свою бронь і додає її в кошик."""
+    if not request.user.is_staff:
+        raise PermissionDenied
+
+
+def _locked_booking(pk):
+    """Бронювання з партією, заблоковані до кінця транзакції; без зв'язаної партії — 404."""
+    booked = get_object_or_404(SupplyInBookedOrder.objects.select_for_update(), pk=pk)
+    booked.supply = get_object_or_404(Supply.objects.select_for_update(), pk=booked.supply_id)
+    return booked
+
+
+def _booked_row_response(request, booked):
+    """Свіжий рядок товару з усіма його партіями; порожня відповідь прибирає рядок."""
+    supply_list = list(_booked_supply_rows_queryset(SupplyInBookedOrder.objects.filter(
+        generalSupply=booked.generalSupply_id, supply_for_place=booked.supply_for_place_id)))
+    if supply_list:
+        response = render(request, 'booked_flow/booked_supply_list_item.html',
+                          {'el': supply_list[0].generalSupply, 'supply_list': supply_list})
+    else:
+        response = HttpResponse(status=200)
+    trigger_client_event(response, 'subscribe-booked-cart-badge-count', {})
+    trigger_client_event(response, 'booked-changed', {}, after='settle')
+    return response
+
+
+def _release_booking(booked):
+    """Знімає бронь і повертає товар у вільний залишок.
+
+    Те, що вже лежить у замовленні (countOnHold), лишається заброньованим: інакше ці штуки
+    стали б вільними на складі, хоча замовлення на них ще чекає.
+    """
+    in_orders = booked.countOnHold or 0
+    released = (booked.count_in_order or 0) - in_orders
+    BookedSupplyInOrderInCart.objects.filter(supply=booked).delete()
+    if released > 0:
+        Supply.objects.filter(pk=booked.supply_id).update(countOnHold=Greatest(F('countOnHold') - released, 0))
+    if in_orders:
+        if released > 0:
+            booked.count_in_order = in_orders
+            booked.save(update_fields=['count_in_order'])
+    else:
+        booked.delete()
+
+
+def _drop_empty_booked_carts(place_id):
+    BookedOrderInCart.objects.filter(place=place_id, bookedsupplyinorderincart__isnull=True).delete()
+
+
+def _booked_cart_for(place, user):
+    return (BookedOrderInCart.objects.filter(place=place).order_by('id').first()
+            or BookedOrderInCart.objects.create(userCreated=user, place=place))
+
+
+def _put_in_booked_cart(cart, booked, count):
+    BookedSupplyInOrderInCart.objects.update_or_create(supply=booked, defaults={
+        'count_in_order': count,
+        'supply_for_order': cart,
+        'lot': booked.lot,
+        'date_created': booked.date_created,
+        'date_expired': booked.date_expired,
+    })
+
+
 @login_required(login_url='login')
+@client_sees_only_own(Place, 'client_id')
 def booked_supplies_list(request, client_id):
     isClient = request.user.isClient()
     place = get_object_or_404(Place.objects.select_related('city_ref'), pk=client_id)
-    supplies_list = _booked_supply_rows_queryset(
-        SupplyInBookedOrder.objects.filter(supply_for_place=place)
-    )
+    all_booked = SupplyInBookedOrder.objects.filter(supply_for_place=place)
 
-    title = f'Всі бронювання для: \n{place.name}, {place.city_ref.name}'
-    suppFilter = BookedSuppliesFilter(request.GET, queryset=supplies_list)
+    suppFilter = BookedSuppliesFilter(request.GET, queryset=_booked_supply_rows_queryset(all_booked))
+    # лише категорії, з яких щось заброньовано
+    suppFilter.form.fields['category'].queryset = Category.objects.filter(
+        id__in=all_booked.values('generalSupply__category')).order_by('name')
     supplies_list = suppFilter.qs
-    # Group SupplyInBookedOrder objects by GeneralSupply name
-    grouped_supplies = {}
-    for supply in supplies_list:
-        general_supply_name = supply.generalSupply
-        if general_supply_name not in grouped_supplies:
-            grouped_supplies[general_supply_name] = []
-        grouped_supplies[general_supply_name].append(supply)
 
-    general_supply_list = grouped_supplies
-
-    if isClient:
-        title = f'Всі ваші заброньовані товари'
-        user_places = request.user.place_set.all()
-        user_allowed_categories = set()
-        for plc in user_places:
-            categories = plc.allowed_categories.values_list('id', flat=True)
-            # user_allowed_categories.add(categories.values())
-            for quer in categories:
-                user_allowed_categories.add(quer)
-        category = Category.objects.filter(id__in=user_allowed_categories)
-        suppFilter.form.fields['category'].queryset = category
-
-
-    if isClient and place.id != request.user.get_user_place_id():
-        title = "Permission denied!"
-        supplies_list = ""
-        general_supply_list = ''
-        place = ""
-
-    if 'delete_all_sups' in request.GET:
-        for booked_sup in supplies_list:
-            booked_sup.supply.countOnHold -= booked_sup.count_in_order
-            booked_sup.supply.save(update_fields=['countOnHold'])
-            booked_sup.delete()
-
-    if 'add_all_sups_to_cart' in request.GET:
-        try:
-            booked_cart = BookedOrderInCart.objects.get(place=place)
-        except:
-            booked_cart = BookedOrderInCart(userCreated=request.user,
-                                            place=place)
-            booked_cart.save()
-
-        for booked_sup in supplies_list:
-            count_in_cart = booked_sup.count_in_order - booked_sup.countOnHold
-            if count_in_cart > 0:
-                try:
-                    booked_sup_in_cart = booked_cart.bookedsupplyinorderincart_set.get(supply=booked_sup)
-                    booked_sup_in_cart.count_in_order = count_in_cart
-                    booked_sup_in_cart.save(update_fields=['count_in_order'])
-                except:
-                    booked_sup_in_cart = BookedSupplyInOrderInCart(count_in_order=count_in_cart,
-                                                                   supply=booked_sup,
-                                                                   supply_for_order=booked_cart,
-                                                                   lot=booked_sup.lot,
-                                                                   date_created=booked_sup.date_created,
-                                                                   date_expired=booked_sup.date_expired)
-                    booked_sup_in_cart.save()
-        return redirect(f'/booked_cart_details/{booked_cart.id}')
+    if request.method == 'POST':
+        if 'delete_all_sups' in request.POST:
+            _staff_only(request)
+            with transaction.atomic():
+                for pk in list(supplies_list.order_by('id').values_list('id', flat=True)):
+                    _release_booking(_locked_booking(pk))
+                _drop_empty_booked_carts(place.id)
+        elif 'add_all_sups_to_cart' in request.POST:
+            available = [b for b in supplies_list if b.count_not_in_orders > 0]
+            if available:
+                with transaction.atomic():
+                    booked_cart = _booked_cart_for(place, request.user)
+                    for booked_sup in available:
+                        _put_in_booked_cart(booked_cart, booked_sup, booked_sup.count_not_in_orders)
+                return redirect(f'/booked_cart_details/{booked_cart.id}?{urlencode({"next": request.get_full_path()})}')
+        return redirect(request.get_full_path())
 
     if 'xls_button' in request.GET:
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -153,16 +170,16 @@ def booked_supplies_list(request, client_id):
             lot = ''
             category = ''
             name = row.generalSupply.name
-            category = row.generalSupply.category.name
+            category = row.generalSupply.category.name if row.generalSupply.category else ''
             if row.generalSupply.ref:
                 ref = row.generalSupply.ref
             if row.generalSupply.SMN_code:
                 smn = row.generalSupply.SMN_code
             if row.generalSupply.package_and_tests:
                 package = row.generalSupply.package_and_tests
-            lot = row.supply.supplyLot
+            lot = row.supply.supplyLot or ''
             count = row.count_in_order
-            date_expired = row.date_expired.strftime("%d.%m.%Y")
+            date_expired = row.date_expired.strftime("%d.%m.%Y") if row.date_expired else ''
 
             val_row = [name, package, smn, ref, lot, count, date_expired, category]
 
@@ -187,43 +204,37 @@ def booked_supplies_list(request, client_id):
         if pid != "NO EXIST":
             booked_list_exist_for_nav = SupplyInBookedOrder.objects.filter(supply_for_place_id=pid).exists()
 
-    can_view_booked_page = not (isClient and place.id != request.user.get_user_place_id())
-    booked_analytics = build_booked_supplies_analytics(suppFilter.qs) if can_view_booked_page else None
+    grouped_supplies = {}
+    for booked_sup in supplies_list:
+        grouped_supplies.setdefault(booked_sup.generalSupply, []).append(booked_sup)
 
-    return render(request, 'booked_flow/booked_supplies_list.html',
-                  {'title': title, 'isBookedList': True, 'isHome': True, 'suppFilter': suppFilter, 'supplies': supplies_list, 'general_supply_list': general_supply_list, 'for_place': place,
-                   'booked_list_exist': booked_list_exist_for_nav, 'isAll': False, 'isAnalytics': False, 'booked_analytics': booked_analytics},
-                  )
+    return render(request, 'booked_flow/booked_supplies_list.html', {
+        'title': 'Ваші заброньовані товари' if isClient else f'Заброньовані товари: {place.name}',
+        'isBookedList': True, 'isHome': isClient, 'isClients': not isClient,
+        'isAll': False, 'isAnalytics': False,
+        'suppFilter': suppFilter,
+        'supplies': supplies_list,
+        'general_supply_list': grouped_supplies,
+        'filtered': any(request.GET.get(key) for key in suppFilter.filters),
+        'for_place': place,
+        'back_url': _safe_back_url(request, '/clientsInfo'),
+        'booked_list_exist': booked_list_exist_for_nav,
+        'booked_analytics': build_booked_supplies_analytics(suppFilter.qs),
+    })
 
-@login_required(login_url='login')
+
+@require_POST
+@client_sees_only_own(SupplyInBookedOrder, 'sup_id')
+@transaction.atomic
 def add_sup_to_booked_cart(request, sup_id):
-    booked_sup = SupplyInBookedOrder.objects.get(id=sup_id)
-    for_place = booked_sup.supply_for_place
-    try:
-        booked_cart = BookedOrderInCart.objects.get(place=for_place)
-    except:
-        booked_cart = BookedOrderInCart(userCreated=request.user,
-                                        place=for_place)
-        booked_cart.save()
-    try:
-        booked_sup_in_cart = booked_cart.bookedsupplyinorderincart_set.get(supply=booked_sup)
-        booked_sup_in_cart.count_in_order += 1
-        booked_sup_in_cart.save(update_fields=['count_in_order'])
-    except:
-        booked_sup_in_cart = BookedSupplyInOrderInCart(count_in_order=1,
-                                                       supply=booked_sup,
-                                                       supply_for_order=booked_cart,
-                                                       lot=booked_sup.lot,
-                                                       date_created=booked_sup.date_created,
-                                                       date_expired=booked_sup.date_expired)
-        print("1. SupplyInBookedOrder DATE CREATED: ", booked_sup.date_created)
-        print('1. SupplyInBookedOrder ID: ', booked_sup.id)
-        booked_sup_in_cart.save()
+    booked_sup = _locked_booking(sup_id)
+    if booked_sup.free_count > 0:
+        in_cart = BookedSupplyInOrderInCart.objects.filter(supply=booked_sup).first()
+        cart = in_cart.supply_for_order if in_cart else None
+        _put_in_booked_cart(cart or _booked_cart_for(booked_sup.supply_for_place, request.user), booked_sup,
+                            (in_cart.count_in_order or 0) + 1 if in_cart else 1)
+    return _booked_row_response(request, booked_sup)
 
-    response = render(request, 'booked_flow/cart_button.html',
-                      {'supp': booked_sup, 'booked_sup_in_cart': booked_sup_in_cart})
-    trigger_client_event(response, 'subscribe-booked-cart-badge-count', {})
-    return response
 
 @login_required(login_url='login')
 def booked_cart_badge_count_refresh(request):
@@ -243,209 +254,109 @@ def booked_cart_badge_count_refresh(request):
     )
 
 
-@login_required(login_url='login')
-def add_to_exist_order_from_booked_cart(request):
-    orderType = request.POST.get('orderType')
-    isAdd_to_exist_order = orderType == 'add_to_Exist_order'
-    orders = []
-    if isAdd_to_exist_order:
-        place_id = request.POST.get('place_id')
-        print("PLACE ID = ", place_id)
-        place = Place.objects.get(pk=place_id)
-        orders = place.order_set.filter(isComplete=False)
-    return render(request, 'booked_flow/add_to_exist_order_from_booked_cart.html', {'isAdd_to_exist_order': isAdd_to_exist_order, 'orders': orders})
-
+@client_sees_only_own(BookedOrderInCart, 'booked_cart_id')
 def booked_cart_details(request, booked_cart_id):
-    fallback_redirect_url = _safe_redirect_target(request)
-    booked_cart = BookedOrderInCart.objects.filter(id=booked_cart_id).first()
+    """Кошик броні: кількість кожної позиції, нове замовлення або додавання до відкритого."""
+    booked_cart = BookedOrderInCart.objects.select_related('place__city_ref', 'userCreated').filter(
+        id=booked_cart_id).first()
     if booked_cart is None:
-        return redirect(fallback_redirect_url)
-    sups_in_booked_cart = booked_cart.bookedsupplyinorderincart_set.all()
-    orderForm = OrderInCartForm(request.POST or None)
-
-    uncompleted_orders = booked_cart.place.order_set.filter(isComplete=False)
+        return redirect(_cart_back_url(request, '/'))
+    place = booked_cart.place
+    back_url = _cart_back_url(request, f'/clientsInfo/{place.id}/booked_supplies_list')
 
     if request.method == 'POST':
-
         if 'delete' in request.POST:
-            next_url = _safe_redirect_target(request, explicit_next=request.POST.get('next'))
             booked_cart.delete()
-            return HttpResponseRedirect(next_url)
-        else:
-            if orderForm.is_valid():
-                orderType = request.POST.get('orderType')
-                comment = orderForm.cleaned_data['comment']
-                dateToSend = orderForm.cleaned_data['dateToSend']
-                if orderType == 'new_order':
+            return redirect(back_url)
+        form = OrderInCartForm(request.POST)
+        try:
+            if not form.is_valid():
+                raise GenerateOrderError('Перевірте дату відправки й коментар.')
+            with transaction.atomic():
+                order, is_new = create_order_from_booked_cart(
+                    booked_cart.id, request.POST, request.user,
+                    comment=form.cleaned_data['comment'], date_to_send=form.cleaned_data['dateToSend'])
+                if is_new:
+                    transaction.on_commit(lambda: sendPushMsgCart(order))
+            return redirect('/orders')
+        except GenerateOrderError as error:
+            messages.error(request, str(error))
 
-                    order = Order(userCreated=request.user, place=booked_cart.place,
-                                  comment=comment, dateToSend=dateToSend)
-                    order.save()
-                    for sup in sups_in_booked_cart:
-                        count = int(request.POST.get(f'count_{sup.id}'))
-                        if count > sup.supply.count_in_order:
-                            count = sup.supply.count_in_order
-                        sup.supply.countOnHold += count
-                        suppInOrder = SupplyInOrder(count_in_order=count,
-                                                    supply=sup.supply.supply,
-                                                    generalSupply=sup.supply.generalSupply,
-                                                    supply_for_order=order,
-                                                    supply_in_preorder=sup.supply.supply_in_preorder,
-                                                    supply_in_booked_order=sup.supply,
-                                                    lot=sup.lot,
-                                                    date_created=sup.date_created,
-                                                    date_expired=sup.date_expired,
-                                                    internalName=sup.supply.generalSupply.name,
-                                                    internalRef=sup.supply.generalSupply.ref)
-                        suppInOrder.save()
-                        sup.supply.save(update_fields=['countOnHold'])
-
-                    sendPushMsgCart(order)
-                    booked_cart.delete()
-                elif orderType == 'add_to_Exist_order':
-                    selected_non_completed_order = request.POST.get('selected_non_completed_order')
-                    selectedOrder = Order.objects.get(id=selected_non_completed_order)
-
-                    selectedOrder.dateSent = dateToSend
-                    if selectedOrder.comment and comment:
-                        selectedOrder.comment += f' / {comment}'
-                    elif comment:
-                        selectedOrder.comment = comment
-                    selectedOrder.save()
-
-                    sups_in_order = selectedOrder.supplyinorder_set.all()
-                    # print("----||||||||---------")
-                    # print(sups_in_preorder)
-                    sups_in_order_arr = []
-                    sups_in_order_arr = list(sups_in_order)
-
-                    for sup in sups_in_booked_cart:
-                        count = int(request.POST.get(f'count_{sup.id}'))
-                        if count > sup.supply.count_in_order:
-                            count = sup.supply.count_in_order
-                        sup.supply.countOnHold += count
-                        general_sup = sup.supply.supply.general_supply
-                        try:
-                            exist_sup = sups_in_order.get(supply=sup.supply.supply)
-                            exist_sup.count_in_order += int(count)
-                            exist_sup.save()
-                            sup.supply.save(update_fields=['countOnHold'])
-                            supply = exist_sup.supply
-                            sups_in_order_arr.remove(exist_sup)
-                            print('------------removed-------------')
-
-                        except:
-                            try:
-                                sup_in_preorder = selectedOrder.for_preorder.supplyinpreorder_set.get(
-                                    generalSupply=general_sup)
-                            except:
-                                sup_in_preorder = None
-                            suppInOrder = SupplyInOrder(count_in_order=count,
-                                                        supply=sup.supply.supply,
-                                                        generalSupply=general_sup,
-                                                        supply_for_order=selectedOrder,
-                                                        supply_in_preorder=sup_in_preorder,
-                                                        supply_in_booked_order=sup.supply,
-                                                        lot=sup.lot,
-                                                        date_created=sup.date_created,
-                                                        date_expired=sup.date_expired,
-                                                        internalName=general_sup.name,
-                                                        internalRef=general_sup.ref)
-                            suppInOrder.save()
-                            sup.supply.save(update_fields=['countOnHold'])
-                    booked_cart.delete()
-
-                return redirect('/orders')
-
-    initial_next_url = _safe_redirect_target(request, default='/')
-    return render(
-        request,
-        'booked_flow/booked_cart.html',
-        {
-            'booked_cart': booked_cart,
-            'orderForm': orderForm,
-            'sups_in_booked_cart': sups_in_booked_cart,
-            'uncompleted_orders': uncompleted_orders,
-            'initial_next_url': initial_next_url},
-    )
+    isClient = request.user.isClient()
+    return render(request, 'booked_flow/booked_cart.html', {
+        'title': f'Кошик броні: {place.name}',
+        'cart': booked_cart,
+        'place': place,
+        'rows': booked_cart_rows(booked_cart, request.POST if request.method == 'POST' else None),
+        'uncompleted_orders': visible_to(request.user, place.order_set.filter(isComplete=False)).order_by('-id'),
+        'posted': request.POST,
+        'comment_max': ORDER_COMMENT_MAX,
+        'back_url': back_url,
+        'isClients': not isClient, 'isHome': isClient,
+    })
 
 
+@login_required(login_url='login')
 def booked_carts_list(request):
-    booked_carts = BookedOrderInCart.objects.all()
-    return render(request, 'booked_flow/all_booked_carts_list.html',
-                  {'booked_carts': booked_carts})
+    booked_carts = visible_to(request.user, BookedOrderInCart.objects.all()).select_related(
+        'place__city_ref', 'userCreated').annotate(
+        items=Count('bookedsupplyinorderincart'), units=Sum('bookedsupplyinorderincart__count_in_order'),
+    ).order_by('-id')
+    isClient = request.user.isClient()
+    return render(request, 'booked_flow/all_booked_carts_list.html', {
+        'title': 'Кошики броні', 'booked_carts': booked_carts,
+        'back_url': _safe_back_url(request, '/'), 'isClients': not isClient, 'isHome': isClient})
 
 
-def delete_sup_from_booked_cart_delete_action(request):
-    del_sup_id = request.POST.get('del_sup_id')
-    cart_id = request.POST.get('booked_cart_id')
-    next_url = request.POST.get('next') or '/'
-    booked_cart = BookedOrderInCart.objects.get(id=cart_id)
-    try:
-        sup_delivery = BookedSupplyInOrderInCart.objects.get(id=del_sup_id)
-        sup_delivery.delete()
-    except:
-        pass
-    if booked_cart.bookedsupplyinorderincart_set.count() == 0:
-        booked_cart.delete()
-        response = HttpResponse(status=200)
-        response['HX-Redirect'] = next_url
-        trigger_client_event(response, 'subscribe-booked-cart-badge-count', {})
-        return response
-    total_count = booked_cart.get_cart_items
-    response = HttpResponse(f'<span id="booked-cart-total-count" hx-swap-oob="true">{total_count} шт.</span>')
-    trigger_client_event(response, 'subscribe-booked-cart-badge-count', {})
-    return response
+def _change_booking(request, delta):
+    _staff_only(request)
+    booked = _locked_booking(request.POST.get('del_sup_id'))
+    supply = booked.supply
+    # Мінус не чіпає того, що вже в замовленні чи кошику; плюс — лише за вільного залишку.
+    allowed = booked.free_count > 0 if delta < 0 else (supply.count or 0) > (supply.countOnHold or 0)
+    if allowed:
+        supply.countOnHold = max((supply.countOnHold or 0) + delta, 0)
+        supply.save(update_fields=['countOnHold'])
+        booked.count_in_order = (booked.count_in_order or 0) + delta
+        if booked.count_in_order:
+            booked.save(update_fields=['count_in_order'])
+        else:
+            booked.delete()
+    return _booked_row_response(request, booked)
 
 
+@require_POST
+@client_sees_only_own(SupplyInBookedOrder, 'del_sup_id')
+@transaction.atomic
 def minus_from_booked_supply_list_item(request):
-    del_sup_id = request.POST.get('del_sup_id')
-    print(del_sup_id)
-    sup = SupplyInBookedOrder.objects.get(id=del_sup_id)
-    sup.count_in_order -= 1
-    sup.supply.countOnHold -= 1
-    sup.supply.save(update_fields=['countOnHold'])
-    gen_sup = sup.generalSupply
-    supply_list = _booked_supply_rows_queryset(
-        gen_sup.supplyinbookedorder_set.filter(supply_for_place=sup.supply_for_place)
-    )
-    if sup.count_in_order == 0:
-        sup.delete()
-        if supply_list.count() == 0:
-            return HttpResponse(status=200)
-    else:
-        sup.save(update_fields=['count_in_order'])
-
-    return render(request, 'booked_flow/booked_supply_list_item.html',
-                      {'el': gen_sup, 'supply_list': supply_list})
+    return _change_booking(request, -1)
 
 
+@require_POST
+@client_sees_only_own(SupplyInBookedOrder, 'del_sup_id')
+@transaction.atomic
 def plus_from_booked_supply_list_item(request):
-    del_sup_id = request.POST.get('del_sup_id')
-    print(del_sup_id)
-    sup = SupplyInBookedOrder.objects.get(id=del_sup_id)
-    sup.count_in_order += 1
-    sup.supply.countOnHold += 1
-    sup.supply.save(update_fields=['countOnHold'])
-    sup.save(update_fields=['count_in_order', 'supply'])
-    gen_sup = sup.generalSupply
-    supply_list = _booked_supply_rows_queryset(
-        gen_sup.supplyinbookedorder_set.filter(supply_for_place=sup.supply_for_place)
-    )
-    return render(request, 'booked_flow/booked_supply_list_item.html',
-                  {'el': gen_sup, 'supply_list': supply_list})
+    return _change_booking(request, 1)
 
 
+@require_http_methods(['POST', 'DELETE'])
+@client_sees_only_own(SupplyInBookedOrder, 'sup_id')
+@transaction.atomic
 def delete_sup_from_booked_sups(request, sup_id):
-    booked_sup = SupplyInBookedOrder.objects.get(id=sup_id)
-    booked_sup.supply.countOnHold -= booked_sup.count_in_order
-    booked_sup.supply.save(update_fields=['countOnHold'])
-    booked_sup.delete()
-    return HttpResponse(status=200)
+    _staff_only(request)
+    booked_sup = _locked_booking(sup_id)
+    _release_booking(booked_sup)
+    _drop_empty_booked_carts(booked_sup.supply_for_place_id)
+    return _booked_row_response(request, booked_sup)
 
 
+@client_sees_only_own(Order, 'order_id')
 def convert_order_to_booked_order(request, order_id):
     order = get_object_or_404(Order, pk=order_id)
+    waybill_errors = delete_order_waybills(order)   # замовлення зникне, накладні мають зникнути з ним
+    if waybill_errors:
+        messages.error(request, 'Замовлення не перенесено в бронювання, бо лишилися накладні Нової Пошти. ' + ' '.join(waybill_errors))
+        return redirect('orderDetail', order.id, 0)
     supplies_in_order = order.supplyinorder_set.all()
     for s in supplies_in_order:
         try:

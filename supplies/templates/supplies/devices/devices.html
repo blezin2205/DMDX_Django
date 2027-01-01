@@ -1,105 +1,62 @@
-{% extends 'supplies/base/app_list_base.html' %}
-{% load static %}
-{% load crispy_forms_filters %}
-{% load crispy_forms_tags %}
-{% load cloudinary %}
-
-{% block title %}
-{{ title }}
+{% extends 'supplies/base/base.html' %}
+{% load static %}{% load myapp_extras %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
-{% block list_filter %}
-    {% if isDevices %}
-    <form method="get" class="filter-toolbar-form mb-2">
-        <div class="filter-panel bg-light border shadow-sm rounded-3">
-            <div class="filter-grid">
-                <div class="filter-field">{{ filter.form.in_city|as_crispy_field }}</div>
-                <div class="filter-field">{{ filter.form.in_place|as_crispy_field }}</div>
-                <div class="filter-field">{{ filter.form.general_device|as_crispy_field }}</div>
-                <div class="filter-field">{{ filter.form.serial_number|as_crispy_field }}</div>
-            </div>
-            <div class="filter-actions">
-                <div class="filter-actions-group">
-                    <button class="btn btn-primary btn-sm" type="submit">
-                        <i class="bi bi-search me-1"></i>Застосувати
-                    </button>
-                    <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-                    <div class="filter-actions-excel">
-                        <a href="{% url 'devices_render_to_xls' %}" class="btn btn-outline-success btn-sm">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Експорт в Excel (Українською)
-                        </a>
-                        <a href="{% url 'devices_render_to_xls_en' %}" class="btn btn-outline-success btn-sm">
-                            <i class="bi bi-file-earmark-excel me-1"></i>Export to Excel (English)
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </form>
-    {% endif %}
-{% endblock %}
-
-{% block list_table %}
-<table class="table centred mt-3 w-auto mx-auto table-sm align-middle compact-supply-table">
-    <thead class="thead-dark">
-        <tr>
-            <th scope="col">ID ({{ devices|length }})</th>
-            <th scope="col">Прилад</th>
-            <th scope="col">Серійний номер</th>
-            {% if isDevices %}
-                <th scope="col">Клієнт</th>
-            {% endif %}
-            <th scope="col">Дата інсталяції</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for device in devices %}
-        <tr>
-            <th scope="row">{{ device.id }}</th>
-            <td>
-                {% if device.image %}
-                    <a href="#" class="pop device-image-pop">
-                        <span data-src="{{ device.image.url }}">{{ device.general_device.name }}</span>
-                    </a>
-                {% else %}
-                    {{ device.general_device.name }}
-                {% endif %}
-            </td>
-            <td>{% if device.serial_number %}{{ device.serial_number }}{% endif %}</td>
-            {% if isDevices %}
-                <td>{{ device.in_place.name }}, {{ device.in_place.city_ref.name }}</td>
-            {% endif %}
-            <td>{{ device.date_installed|date:"d.m.Y" }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-
-{% if devices %}
-<div class="modal fade" id="imagemodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content" style="background-color: rgba(255,246,16,0); border-color: rgba(255,246,16,0)">
-            <div class="modal-body">
-                <a class="full_image_view" href=""><img src="" class="imagepreview" style="width: 100%"></a>
-            </div>
-        </div>
-    </div>
+{% block content %}
+<div class="crm oc">
+<header class="crm-head">
+    <div class="rh-main"><div class="rh-title">{% if place %}<a class="rh-back" href="/clientsInfo" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>{% endif %}<h1>{{ title }}</h1></div>{% if place %}<div class="rh-sub"><p class="rh-org">{{ place.name }}{% if place.city_ref %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p></div>{% endif %}</div>
+    {% if filter %}<div class="crm-head-actions home-excel" id="ex-export">
+        <a class="crm-btn" href="{% url 'devices_render_to_xls' %}?{{ filter_query }}" title="Вивантажити те, що зараз у списку"><i class="bi bi-file-earmark-excel"></i>Excel українською</a>
+        <a class="crm-btn" href="{% url 'devices_render_to_xls_en' %}?{{ filter_query }}" title="Вивантажити те, що зараз у списку"><i class="bi bi-file-earmark-excel"></i>Excel англійською</a>
+    </div>{% endif %}
+</header>
+{% if filter %}<form method="get" action="{{ request.path }}" id="ex-form" autocomplete="off"
+      hx-get="{{ request.path }}" hx-trigger="submit, change, input delay:350ms from:#ex-search"
+      hx-target="#ex-results" hx-select="#ex-results" hx-swap="outerHTML" hx-select-oob="#ex-reset,#ex-export"
+      hx-replace-url="true" hx-sync="this:replace">
+    <section class="crm-card" aria-label="Фільтри"><div class="crm-filters">
+        <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук</span><input type="search" id="ex-search" name="q" value="{{ filter.form.q.value|default_if_none:'' }}" placeholder="Серійний номер, прилад або клієнт"></label>
+        {% include 'partials/common/crm_filter_select.html' with field=filter.form.general_device label="Прилад" %}
+        {% include 'partials/common/crm_filter_select.html' with field=filter.form.in_city label="Місто" choices=filter.form.in_city.field.choices|uk_sorted %}
+        {% include 'partials/common/crm_filter_select.html' with field=filter.form.in_place label="Клієнт" %}
+        <span id="ex-reset">{% if is_filtered %}<a class="crm-btn crm-btn--quiet" href="{{ request.path }}"><i class="bi bi-x-lg"></i>Скинути</a>{% endif %}</span>
+    </div></section>
+</form>
+{% endif %}
+<div id="ex-results">
+    {% if devices %}
+    <div class="home-table-wrap"><table class="table home-stock ex-table ex-table--devices">
+        <thead><tr><th scope="col" class="ex-device">Прилад</th><th scope="col" class="ex-serial">Серійний номер</th>{% if not place %}<th scope="col" class="ex-client">Клієнт</th><th scope="col" class="ex-city">Місто</th>{% endif %}<th scope="col" class="ex-date">Встановлено</th><th scope="col" class="ex-act">Фото</th></tr></thead>
+        <tbody>
+            {% for device in devices %}
+            <tr>
+                <td class="ex-device"><b>{{ device.general_device.name }}</b></td>
+                <td class="ex-serial">{{ device.serial_number|default:"" }}</td>
+                {% if not place %}<td class="ex-client">{{ device.in_place.name }}</td><td class="ex-city">{{ device.in_place.city_ref.name|default:"" }}</td>{% endif %}
+                <td class="ex-date">{{ device.date_installed|date:"d.m.Y" }}</td>
+                <td class="ex-act">{% if device.image %}<button type="button" class="oc-iconbtn" data-photo="{{ device.image.url }}" data-title="{{ device.general_device.name }}{% if device.serial_number %} · {{ device.serial_number }}{% endif %}" title="Показати фото" aria-label="Фото приладу {{ device.general_device.name }} {{ device.serial_number|default:'' }}"><i class="bi bi-image"></i></button>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table></div>
+    <div class="home-foot"><span class="home-foot-range">Приладів: {{ devices|length }}</span></div>
+    {% else %}<p class="ex-empty">{% if is_filtered %}За цими умовами приладів немає.{% else %}Приладів ще немає.{% endif %}</p>{% endif %}
 </div>
-{% endif %}
+</div>
+<div class="modal fade" id="ex-photo" tabindex="-1" aria-labelledby="ex-photo-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="ex-photo-title"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+    <div class="modal-body ex-photo"><a href="" target="_blank" rel="noopener" title="Відкрити в повному розмірі"><img src="" alt=""></a></div>
+</div></div></div>
 {% endblock %}
 
-{% block extra_js %}
-{% if devices %}
-<script>
-$(function() {
-    $('.device-image-pop').on('click', function(e) {
-        e.preventDefault();
-        var src = $(this).find('[data-src]').attr('data-src');
-        $('.imagepreview').attr('src', src);
-        $('.full_image_view').attr('href', src);
-        $('#imagemodal').modal('show');
-    });
-});
-</script>
-{% endif %}
-{% endblock %}
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script>{% endblock %}

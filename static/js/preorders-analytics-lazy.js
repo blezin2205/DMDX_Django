@@ -41,7 +41,7 @@
         var method = (collapseEl.getAttribute('data-analytics-method') || 'POST').toUpperCase();
         if (method === 'GET') return window.location.search || '';
         if (!filterForm) return '';
-        var skip = /^(csrfmiddlewaretoken|get_archive_preorders|xls_preorder|print_|mark_|set_is_)/;
+        var skip = /^(csrfmiddlewaretoken|get_archive_preorders|archive_mode$|page$|xls_preorder|print_|mark_|set_is_)/;
         var parts = [];
         new FormData(filterForm).forEach(function (value, key) {
             if (skip.test(key)) return;
@@ -321,7 +321,11 @@
                     setVisible(contentEl, true);
                 })
                 .catch(function () { loadedFingerprint = null; setVisible(errorEl, true); })
-                .finally(function () { fetchInFlight = false; setVisible(loadingEl, false); });
+                .finally(function () {
+                fetchInFlight = false;
+                setVisible(loadingEl, false);
+                if (fingerprint !== filterFingerprint()) loadAnalytics();
+            });
             return;
         }
 
@@ -345,8 +349,17 @@
                 setVisible(contentEl, true);
             })
             .catch(function () { loadedFingerprint = null; setVisible(errorEl, true); })
-            .finally(function () { fetchInFlight = false; setVisible(loadingEl, false); });
+            .finally(function () {
+                fetchInFlight = false;
+                setVisible(loadingEl, false);
+                if (fingerprint !== filterFingerprint()) loadAnalytics();
+            });
     }
 
     collapseEl.addEventListener('shown.bs.collapse', loadAnalytics);
+    // Відкрита аналітика йде за фільтрами списку. afterSettle — адреса вже оновлена.
+    document.body.addEventListener('htmx:afterSettle', function (event) {
+        var target = event.detail.target;
+        if (target && target.id === 'preorders-list' && collapseEl.classList.contains('show')) loadAnalytics();
+    });
 })();

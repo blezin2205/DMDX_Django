@@ -1,0 +1,30 @@
+{% load orders_collection %}{% orders_next_url as next_url %}
+<tr id="order_preview_cell{{ order.id }}"
+    class="{{ order|order_state_class }}"
+         data-order-id="{{ order.id }}"
+         data-order-number="№{{ order.id }}"
+         data-order-place="{{ order.place.name }}{% if order.place.city_ref.name %}, {{ order.place.city_ref.name }}{% endif %}"
+         data-order-comment="{{ order.comment|default:'' }}">
+    <td class="oc-td-state">
+        <span class="oc-td-tools">
+            <span class="oc-row-select">{% include 'partials/orders/_order_select.html' %}</span>
+            {% include 'partials/orders/_order_pin.html' %}
+        </span>
+    </td>
+    <td class="oc-td-num">
+        <a href="{% url 'orderDetail' order.id 0 %}?next={{ next_url|urlencode }}" class="oc-id">№{{ order.id }}</a>
+        {% if order.isMerged %}<i class="bi bi-intersect oc-merged" title="Об'єднане замовлення"></i>{% endif %}
+    </td>
+    <td class="oc-td-org">
+        <a href="{% url 'orderDetail' order.id 0 %}?next={{ next_url|urlencode }}">{{ order.place.name }}</a>
+        {% if order.place.city_ref.name %}<div class="oc-city">{{ order.place.city_ref.name }}</div>{% endif %}
+    </td>
+    <td>{% include 'partials/orders/_order_status_chip.html' %}</td>
+    <td class="oc-td-num">
+        <span class="oc-td-author">{{ order.dateCreated|date:"d.m.Y" }} <span class="oc-avatar {% if order.isClientCreated %}oc-avatar--client{% endif %}" title="Створив: {{ order.userCreated|user_full_name }}{% if order.userSent %} · Відправив: {{ order.userSent|user_full_name }}{% endif %}">{{ order.userCreated|user_initials }}</span></span>
+    </td>
+    <td class="oc-td-np">{% if order.has_np_delivery_detail %}{% include 'partials/orders/_order_np_chip.html' %}{% else %}<span class="oc-dash">—</span>{% endif %}</td>
+    <td><div class="oc-badges">{% include 'partials/orders/_order_links.html' %}</div></td>
+    <td class="oc-td-comment">{% if order.comment %}<span title="{{ order.comment }}">{{ order.comment }}</span>{% endif %}</td>
+    <td class="oc-td-actions"><div class="oc-row-actions">{% include 'partials/orders/_order_actions.html' %}</div></td>
+</tr>

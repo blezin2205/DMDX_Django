@@ -1,191 +1,11 @@
 {% extends 'supplies/base/base.html' %}
-{% load bootstrap %}
 {% load static %}
-{% load crispy_forms_filters %}
-{% load myapp_extras %}
-{% load static %}
-    {% block title %}
-{{ title }}
-{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 
-{% block content %}
+{% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
-<style>
-    .client-card {
-        transition: all 0.3s ease;
-        border: none;
-        margin-bottom: 1rem;
-    }
-    
-    .client-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
-    }
-    
-    .card-header {
-        border-bottom: none;
-        padding: 1rem;
-    }
-    
-    .action-buttons .btn {
-        transition: all 0.2s ease;
-        padding: 0.4rem 0.6rem;
-    }
-    
-    .action-buttons .btn:hover {
-        transform: translateY(-1px);
-        background-color: #f8f9fa;
-    }
-    
-    .client-info {
-        font-size: 0.9rem;
-        color: #6c757d;
-    }
-    
-    .client-name {
-        font-size: 1.25rem;
-        font-weight: 600;
-        color: #2d3748;
-        margin: 0.5rem 0;
-    }
-    
-    .client_card_header_badge {
-        font-weight: 500;
-        padding: 0.5em 1em;
-    }
-    
-    .contact-list {
-        margin-top: 0.5rem;
-    }
-    
-    .contact-item {
-        padding: 0.5rem 0;
-        border-bottom: 1px solid rgba(0,0,0,0.05);
-    }
-    
-    .contact-item:last-child {
-        border-bottom: none;
-    }
-    
-    .footer-button {
-        transition: all 0.2s ease;
-        border-radius: 0.5rem;
-        padding: 0.5rem 1rem;
-    }
-    
-    .footer-button:hover {
-        transform: translateY(-1px);
-        background-color: #f8f9fa;
-    }
-    
-    .clients-filter-panel {
-        background-color: #f8f9fa;
-        border-radius: 0.5rem;
-        padding: 0.55rem 0.65rem;
-        margin-bottom: 1rem;
-        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-        border: 1px solid rgba(0, 0, 0, 0.08);
-    }
-
-    .clients-filter-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(130px, 1fr));
-        gap: 0.45rem 0.6rem;
-        align-items: end;
-    }
-
-    .clients-filter-grid .field-name {
-        grid-column: span 2;
-    }
-
-    .clients-filter-panel .mb-3 {
-        margin-bottom: 0 !important;
-    }
-
-    .clients-filter-panel label {
-        margin-bottom: 0.15rem;
-        font-size: 0.77rem;
-        color: #6c757d;
-    }
-
-    .clients-filter-panel .form-control,
-    .clients-filter-panel .form-select {
-        min-height: calc(1.5em + 0.45rem + 2px);
-        padding: 0.2rem 0.5rem;
-        font-size: 0.88rem;
-    }
-
-    .clients-filter-actions {
-        margin-top: 0.45rem;
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.4rem;
-    }
-
-    /* Horizontal checkboxes styles */
-    #div_id_is_has_options_button .form-check {
-        display: inline-flex;
-        align-items: center;
-        margin-right: 1rem;
-    }
-
-    #div_id_is_has_options_button .form-check-label {
-        margin-left: 0.5rem;
-    }
-
-    #div_id_is_has_options_button > div {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 1rem;
-    }
-    
-    @media (max-width: 991.98px) {
-        .clients-filter-grid {
-            grid-template-columns: repeat(2, minmax(140px, 1fr));
-        }
-        .clients-filter-grid .field-name {
-            grid-column: span 2;
-        }
-    }
-
-    @media (max-width: 575.98px) {
-        .clients-filter-grid {
-            grid-template-columns: 1fr;
-            gap: 0.35rem;
-        }
-        .clients-filter-grid .field-name {
-            grid-column: span 1;
-        }
-        .clients-filter-actions {
-            justify-content: stretch;
-        }
-        .clients-filter-actions .btn {
-            flex: 1 1 auto;
-        }
-    }
-</style>
-
-    <form method="get" id="clients-filter-form" class="form-inline justify-content-center">
-        <div class="clients-filter-panel w-100">
-            <div class="mb-2">
-                {{ placeFilter.form.is_has_options_button|as_crispy_field }}
-            </div>
-            <div class="clients-filter-grid">
-                <div>{{ placeFilter.form.preorder_filter|as_crispy_field }}</div>
-                <div>{{ placeFilter.form.city_ref|as_crispy_field }}</div>
-                <div>{{ placeFilter.form.isPrivatePlace|as_crispy_field }}</div>
-                <div class="field-name">{{ placeFilter.form.name|as_crispy_field }}</div>
-            </div>
-            <div class="clients-filter-actions">
-                <button class="btn btn-primary btn-sm" type="submit">
-                    <i class="bi bi-search me-1"></i>Застосувати
-                </button>
-                <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-            </div>
-        </div>
-    </form>
-
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/clients.css' %}" type="text/css">
 <style>
 .orders-analytics-wrap .oa-kpi-cell {
     display: flex;
@@ -226,21 +46,79 @@
     position: relative;
 }
 </style>
-<div class="orders-analytics-wrap mb-3 w-100">
-    <div class="card border shadow-sm rounded-3 overflow-hidden">
-        <button class="btn btn-light w-100 text-start d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-0"
-                type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#clientsInfoAnalyticsBody"
-                aria-expanded="false"
-                aria-controls="clientsInfoAnalyticsBody">
-            <span class="fw-semibold"><i class="bi bi-bar-chart-line text-primary me-2"></i>Аналітика клієнтів</span>
-            <span class="text-muted small">усі організації з поточної вибірки після фільтрів (не лише сторінка)</span>
-            <i class="bi bi-chevron-down ms-2"></i>
-        </button>
-        <div id="clientsInfoAnalyticsBody" class="collapse"
-             data-analytics-url="{% url 'clientsInfoAnalytics' %}">
-            <div class="card-body border-top bg-white pt-3">
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} py-2">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+<div class="crm">
+<form method="get" action="/clientsInfo" id="clients-filter-form" autocomplete="off">
+    <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Застосувати фільтри</button>
+    <input type="hidden" name="isPrivatePlace" value="{{ placeFilter.form.isPrivatePlace.value|default_if_none:'' }}">
+
+    <header class="crm-head">
+        <h1>Клієнти</h1>
+        <div class="crm-head-actions">
+            <a href="{% url 'addClient' %}" class="crm-btn"><i class="bi bi-plus-lg"></i>Додати клієнта</a>
+            <button type="button" class="crm-btn" data-bs-toggle="collapse" data-bs-target="#clientsInfoAnalyticsBody"
+                    aria-expanded="false" aria-controls="clientsInfoAnalyticsBody">
+                <i class="bi bi-bar-chart-line"></i>Аналітика
+            </button>
+        </div>
+    </header>
+
+    <section class="crm-card" aria-label="Фільтри клієнтів">
+        <div class="crm-tabs" role="group" aria-label="Тип організації">
+            {% for tab in client_tabs %}
+            <button type="button" class="crm-tab" data-type="{{ tab.value }}" aria-pressed="false">
+                {{ tab.label }}<span class="crm-tab-count">{{ tab.count }}</span>
+            </button>
+            {% endfor %}
+        </div>
+        <div class="crm-filters">
+            <label class="crm-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Пошук клієнтів</span>
+                <input type="search" name="search" value="{{ placeFilter.form.search.value|default_if_none:'' }}"
+                       placeholder="Назва, місто, адреса, контакт або телефон">
+            </label>
+            {% include 'partials/common/crm_filter_select.html' with field=placeFilter.form.city_ref label="Місто" choices=city_choices %}
+            <div class="dropdown">
+                <button type="button" class="crm-select crm-multi" id="clients-has-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span>Є записи</span><b id="clients-has-label">Будь-які</b><i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu crm-multi-menu" aria-labelledby="clients-has-toggle">
+                    {% for value, label in placeFilter.form.is_has_options_button.field.choices %}
+                    <label><input type="checkbox" class="form-check-input" name="is_has_options_button" value="{{ value }}"{% if value in selected_options %} checked{% endif %}>{{ label }}</label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% include 'partials/common/crm_filter_select.html' with field=placeFilter.form.preorder_filter label="Передзамовлення" %}
+            <button type="button" class="crm-btn crm-btn--quiet" id="clients-reset" data-clients-reset hidden>
+                <i class="bi bi-x-lg"></i>Скинути
+            </button>
+        </div>
+    </section>
+
+    <div id="clients-refresh" hidden
+         hx-get="{% url 'clientsListRefresh' %}"
+         hx-trigger="clients:refresh"
+         hx-include="closest form"
+         hx-target="#clients-list"
+         hx-swap="innerHTML"
+         hx-sync="this:replace"
+         hx-indicator="#clients-list"></div>
+</form>
+
+<div id="clientsInfoAnalyticsBody" class="collapse orders-analytics-wrap"
+     data-analytics-url="{% url 'clientsInfoAnalytics' %}">
+    <section class="crm-card crm-analytics">
+        <h2>Аналітика <span>усі організації за поточними фільтрами</span></h2>
                 <div id="ciAnalyticsLoading" class="text-center py-4 d-none">
                     <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
                     <span class="ms-2 text-muted small">Завантаження аналітики…</span>
@@ -329,296 +207,16 @@
                     </div>
                 </div>
                 </div>
-            </div>
-        </div>
-    </div>
+    </section>
 </div>
 
-{% if request.user_agent.is_mobile %}<div class="row row-cols-1 row-cols-lg-1 g-3 py-3"> {% else %} <div class="row row-cols-2 row-cols-lg-2 g-3 py-3"> {% endif %}
-    {% for client in clients %}
-    {% include 'partials/clients/client_card.html' %}
-   
-    {% endfor %}
+<div id="clients-list">
+    {% include 'partials/clients/clients_panel.html' %}
 </div>
-
-{% if clients.paginator.num_pages > 1 %}
-<nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
-    <div class="btn-group home-view-switch home-pagination" role="group">
-        {% if clients.has_previous %}
-            <a class="btn home-view-btn" href="{% my_url clients.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>
-        {% else %}
-            <span class="btn home-view-btn disabled" title="Попередня сторінка" aria-disabled="true">&laquo;</span>
-        {% endif %}
-        {% pagination_page_numbers clients 5 as clients_page_nums %}
-        {% for n in clients_page_nums %}
-            {% if clients.number == n %}
-                <span class="btn home-view-btn active" aria-current="page">{{ n }}</span>
-            {% else %}
-                <a class="btn home-view-btn" href="{% my_url n 'page' request.GET.urlencode %}">{{ n }}</a>
-            {% endif %}
-        {% endfor %}
-        {% if clients.has_next %}
-            <a class="btn home-view-btn" href="{% my_url clients.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>
-        {% else %}
-            <span class="btn home-view-btn disabled" title="Наступна сторінка" aria-disabled="true">&raquo;</span>
-        {% endif %}
-    </div>
-</nav>
-{% endif %}
-
-
- <script>
- $(function() {
-        
-        // Supply history button handler
-        $('.edit-worker-btn').on('click', function(e) {
-            e.preventDefault();
-            const workerId = $(this).data('worker-id');
-            showEditGenSupModal(`clientsInfo/${workerId}/editWorkerInfo`, workerId);
-        });
-    
-        // Add lot button handler
-        $('.add-worker-for-client-btn').on('click', function(e) {
-            e.preventDefault();
-            const clientId = $(this).data('client-id');
-            showEditGenSupModal(`clientsInfo/${clientId}/add-new-worker`, clientId);
-        });
-
-        $('.add-lot-btn').on('click', function(e) {
-            e.preventDefault();
-            const { supplyId, supplyName } = getSupplyNamAndId(this);
-            $('#supplyName').text(supplyName);
-            showEditGenSupModal(`/newLot/${supplyId}`, supplyId);
-           
-        });
-    
-        $('.edit-gen-sup-btn').on('click', function(e) {
-            e.preventDefault();
-            const { supplyId, supplyName } = getSupplyNamAndId(this);
-            $('#supplyName').text(supplyName);
-            showEditGenSupModal(`/update_general/${supplyId}`, supplyId);
-           
-        });
-    
-        
-        function showEditGenSupModal(url, supplyId) {
-            showModal('#addNewLotModal', '#addNewLotContent', url, 'Завантаження форми...', (data) => {
-                // Remove any existing form submission handlers
-                $('#addNewLotForm').off('submit');
-                
-                $('#addNewLotForm').on('submit', function(e) {
-                    e.preventDefault();
-                    const formData = new FormData(this);
-                    let submitter = e.originalEvent.submitter
-                    if (submitter) {
-                        formData.append(submitter.name, submitter.value);
-                    }
-                    
-                    fetch(url, {
-                        method: 'POST',
-                        body: formData,
-                        headers: {
-                            'X-CSRFToken': csrftoken,
-                        }
-                    })
-                    .then(response => {
-                        if (!response.ok) throw new Error('Помилка збереження');
-                        return response.json();
-                    })
-                    .then(data => {
-                        $('#addNewLotModal').modal('hide');
-                        if (data.clientId) {
-                            // Handle client card update
-                            const clientCard = $(`.client-card[data-client-id="${data.clientId}"]`);
-                            if (clientCard.length) {
-                                const newCard = $(data.html).find(`.client-card[data-client-id="${data.clientId}"]`);
-                                clientCard.closest('.col').replaceWith(newCard.closest('.col'));
-                                initializeRowHandlers(newCard);
-                            }
-                        } else if (data.generalSuppId) {
-                            // Handle supply row update
-                            const supplyRow = $(`[data-supply-id="${data.generalSuppId}"]`).closest('tr');
-                            const newRow = data.html ? $(data.html).find(`[data-supply-id="${data.generalSuppId}"]`).closest('tr') : $('<tr>');
-                            supplyRow.replaceWith(newRow);
-                            initializeRowHandlers(newRow);
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        alert(error.message);
-                    });
-                });
-            });
-        }
-    
-        function initializeRowHandlers(row) {
-            // Initialize HTMX globally
-            if (typeof htmx !== 'undefined') {
-                htmx.process(row[0]);
-            }
-            // Reinitialize add-lot-btn handler
-            row.find('.edit-worker-btn').on('click', function(e) {
-                e.preventDefault();
-                const workerId = $(this).data('worker-id');
-                showEditGenSupModal(`clientsInfo/${workerId}/editWorkerInfo`, workerId);
-            });
-
-            row.find('.add-worker-for-client-btn').on('click', function(e) {
-            e.preventDefault();
-            const clientId = $(this).data('client-id');
-            showEditGenSupModal(`clientsInfo/${clientId}/add-new-worker`, clientId);
-        });
-        }
-    });
-
- </script>
+</div>
 {% endblock %}
 {% block extra_js %}
+<script src="{% static 'js/clients-list.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
-<script>
-(function () {
-    var collapseEl = document.getElementById('clientsInfoAnalyticsBody');
-    if (!collapseEl || typeof Chart === 'undefined') return;
-
-    var loadingEl = document.getElementById('ciAnalyticsLoading');
-    var contentEl = document.getElementById('ciAnalyticsContent');
-    var errorEl = document.getElementById('ciAnalyticsError');
-    var typeChart = null;
-    var citiesChart = null;
-    var citiesResizeObserver = null;
-    var loadedQuery = null;
-    var fetchInFlight = false;
-
-    function setVisible(el, show) {
-        if (!el) return;
-        el.classList.toggle('d-none', !show);
-    }
-
-    function destroyCharts() {
-        if (typeChart) { typeChart.destroy(); typeChart = null; }
-        if (citiesChart) { citiesChart.destroy(); citiesChart = null; }
-        if (citiesResizeObserver) { citiesResizeObserver.disconnect(); citiesResizeObserver = null; }
-    }
-
-    function setText(id, v) {
-        var n = document.getElementById(id);
-        if (n) n.textContent = v;
-    }
-
-    function renderAnalytics(D) {
-        if (!D || D.total == null) return;
-        destroyCharts();
-
-        setText('ci-total', String(D.total));
-        setText('ci-private', String(D.private_places));
-        setText('ci-public', String(D.public_places));
-        setText('ci-with-users', String(D.with_login_users));
-        setText('ci-without-users', String(D.without_login_users));
-        setText('ci-np', String(D.in_np));
-        setText('ci-orders', String(D.related_orders));
-        setText('ci-preorders', String(D.related_preorders));
-        setText('ci-workers', String(D.related_workers));
-        setText('ci-devices', String(D.related_devices));
-
-        var tc = D.type_chart;
-        if (tc && tc.counts && tc.counts.some(function (x) { return x > 0; })) {
-            typeChart = new Chart(document.getElementById('ciChartType'), {
-                type: 'doughnut',
-                data: {
-                    labels: tc.labels,
-                    datasets: [{
-                        data: tc.counts,
-                        backgroundColor: tc.colors || ['#0d6efd', '#6c757d'],
-                        borderWidth: 1,
-                        borderColor: '#fff'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: true,
-                    plugins: { legend: { position: 'bottom' } },
-                    cutout: '52%'
-                }
-            });
-        }
-
-        var cities = D.top_cities;
-        if (cities && cities.labels && cities.labels.length) {
-            var cs = document.getElementById('ciCitiesChartSizer');
-            var scr = cs ? cs.closest('.oa-chart-scroll-y') : null;
-            var n = cities.labels.length;
-            if (cs && scr) { cs.style.minHeight = Math.max(200, n * 24 + 56) + 'px'; }
-            citiesChart = new Chart(document.getElementById('ciChartCities'), {
-                type: 'bar',
-                data: {
-                    labels: cities.labels,
-                    datasets: [{ label: 'Організацій', data: cities.counts, backgroundColor: '#198754' }]
-                },
-                options: {
-                    indexAxis: 'y',
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        x: { ticks: { precision: 0 } },
-                        y: { ticks: { font: { size: n > 15 ? 9 : 10 }, maxRotation: 0 } }
-                    }
-                }
-            });
-            if (scr && typeof ResizeObserver !== 'undefined') {
-                citiesResizeObserver = new ResizeObserver(function () {
-                    try { citiesChart.resize(); } catch (e) {}
-                });
-                citiesResizeObserver.observe(scr);
-            }
-        }
-    }
-
-    function currentFilterQuery() {
-        var params = new URLSearchParams(window.location.search);
-        params.delete('page');
-        return params.toString();
-    }
-
-    function loadAnalytics() {
-        var filterQuery = currentFilterQuery();
-        if (loadedQuery === filterQuery || fetchInFlight) return;
-
-        var baseUrl = collapseEl.getAttribute('data-analytics-url');
-        if (!baseUrl) return;
-
-        fetchInFlight = true;
-        setVisible(loadingEl, true);
-        setVisible(errorEl, false);
-        setVisible(contentEl, false);
-
-        var url = filterQuery ? baseUrl + '?' + filterQuery : baseUrl;
-        fetch(url, {
-            credentials: 'same-origin',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-            .then(function (response) {
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                return response.json();
-            })
-            .then(function (data) {
-                loadedQuery = filterQuery;
-                renderAnalytics(data);
-                setVisible(contentEl, true);
-            })
-            .catch(function () {
-                loadedQuery = null;
-                setVisible(errorEl, true);
-            })
-            .finally(function () {
-                fetchInFlight = false;
-                setVisible(loadingEl, false);
-            });
-    }
-
-    collapseEl.addEventListener('shown.bs.collapse', loadAnalytics);
-})();
-</script>
+<script src="{% static 'js/clients-analytics.js' %}"></script>
 {% endblock %}
-
-

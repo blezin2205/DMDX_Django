@@ -1,8 +1,1 @@
-{% for detailInfo in parsels_status_data %}
-    <span class="small fw-medium {% if detailInfo.status_code == '9' %}np-status-success{% elif detailInfo.status_code == '2' %}np-status-error{% else %}np-status-pending{% endif %}">
-        {{ detailInfo.status_desc }}{% if not forloop.last %}; {% endif %}
-    </span>
-{% endfor %}
-{% if all_status_greater_than_3 %}
-    <span class="badge bg-success ms-2">Всі статуси > 3</span>
-{% endif %}
+{% comment %}Статуси накладних (waybills з Order.waybills). Якщо їх кілька — кожна окремим рядком із кінцем номера.{% endcomment %}{% for waybill in waybills %}<span class="np-line {% if waybill.status_code == '9' %}np-status-success{% elif waybill.status_code == '2' %}np-status-error{% else %}np-status-pending{% endif %}" title="№{{ waybill.document_id }}">{% if waybills|length > 1 %}<b>…{{ waybill.document_id|slice:"-4:" }}</b> {% endif %}{{ waybill.tracking.status_desc|default:"Накладну створено" }}</span>{% endfor %}

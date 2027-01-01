@@ -4,15 +4,14 @@
 {% load bootstrap %}
 {% load mathfilters %}
 
-{% csrf_token %}
 <tr id="supply-row-{{ el.id }}"{% if el.image %}{% if request.user|has_group:"empl" or request.user.is_staff %} class="home-supply-row-open" data-general-supply-id="{{ el.id }}"{% endif %}{% endif %}>
     <th scope="row" class="text-start col-name">
         {% if request.user|has_group:"empl" or request.user.is_staff %}
-            <a href="#" class="text-decoration-none link-dark supply-history-btn" data-supply-id="{{ el.id }}">
+            <a href="#" class="home-name supply-history-btn" data-supply-id="{{ el.id }}">
                 {{ el.name }}
             </a>
         {% else %}
-            {{ el.name }}
+            <span class="home-name">{{ el.name }}</span>
         {% endif %}
     </th>
     <td class="truncate-cell col-pack" title="{{ el.package_and_tests|default_if_none:'' }}">{% if el.package_and_tests is not none %}{{ el.package_and_tests }}{% endif %}</td>
@@ -20,7 +19,7 @@
     <td class="truncate-cell col-ref" title="{{ el.ref|default_if_none:'' }}">{% if el.ref is not none %}{{ el.ref }}{% endif %}</td>
     <td class="truncate-cell col-smn home-table-smn" title="{{ el.SMN_code|default_if_none:'' }}">{% if el.SMN_code is not none %}{{ el.SMN_code }}{% endif %}</td>
     <td class="supplyRow">
-        <table class="rounded-3 overflow-hidden table table-light table-borderless table-sm mb-0 nested-supply-table">
+        <table class="nested-supply-table">
             <tbody>
                 {% for supp in el.general.all %}
                     <tr>
@@ -36,27 +35,11 @@
                         </td>
                         <td class="supply-qty-col">
                             <div>
-                                <span style="font-weight: 600">{{ supp.count }}</span>
-                                {% if supp.countOnHold %}
-                                    <span 
-                                        style="background-color: orange; font-weight: 600; cursor: pointer;" 
-                                        class="px-2 rounded-2 on-hold-trigger"
-                                        data-bs-toggle="popover"
-                                        data-bs-trigger="click"
-                                        data-bs-placement="left"
-                                        data-bs-html="true"
-                                        data-bs-content="<div class='popover-data' style='min-width: 200px;'><div class='spinner-border spinner-border-sm' role='status'><span class='visually-hidden'>Loading...</span></div></div>"
-                                        data-supply-id="{{ supp.id }}">{{ supp.countOnHold }}</span>
-                                {% endif %}
-                                {% if supp.preCountOnHold %}
-                                    <span style="background-color: #5bc0de; font-weight: 600" class="px-2 rounded-2">{{ supp.preCountOnHold }}</span>
-                                {% endif %}
+                                {% include 'partials/supplies/_lot_qty.html' %}
                             </div>
                         </td>
                         <td class="supply-exp-col">
-                            <div style="color:{% if supp.date_is_good %}blue{% elif supp.date_is_today %}orange{% else %}red{% endif %};">
-                                {{ supp.expiredDate|date:"d.m.Y" }}
-                            </div>
+                            {% include 'partials/supplies/_lot_exp.html' %}
                         </td>
                         <td>
                             <div class="hstack gap-1 justify-content-end">

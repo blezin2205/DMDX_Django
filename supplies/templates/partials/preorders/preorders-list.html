@@ -1,24 +1,19 @@
-{% load myapp_extras %}
-
-
-{% for order in orders %}
-    {% if request.user_agent.is_mobile %}
-        {% include 'supplies_mobile/preorder_cell.html' %}
-    {% else %}
-        {% include 'partials/preorders/preorder_preview_cell.html' %}
-    {% endif %}
-
-    {% if not forloop.last %}
-        {% with next_order=orders|next:forloop.counter0 %}
-            {% if order.state_of_delivery != next_order.state_of_delivery %}
-
-                <div style="height: 12px; background-color: rgb(124,124,124); border-radius: 8px; margin-top: 50px; margin-bottom: 50px"> </div>
-{#                   {{ next_order.get_state_of_delivery_value }}#}
-{#                   <div style="height: 12px; background-color: rgb(124,124,124); border-radius: 8px; margin-top: 50px; margin-bottom: 50px"> </div>#}
-
-
-            {% endif %}
-        {% endwith %}
-    {% endif %}
-
+{% load orders_collection %}
+<div class="oc oc-orders oc-preorders">
+{% if orders and preorders_view_mode == 'table' %}
+    {% include 'partials/preorders/_preorders_table.html' %}
+{% elif orders and orders_group_by_status %}
+    {% for group in orders|group_preorders %}
+        <div class="oc-group">{{ group.label }}<span class="oc-group-count">{{ group.items|length }}</span></div>
+        {% include 'partials/preorders/_preorders_block.html' with block_orders=group.items %}
     {% endfor %}
+{% elif orders %}
+    {% include 'partials/preorders/_preorders_block.html' with block_orders=orders %}
+{% else %}
+    <div class="oc-empty">
+        <i class="bi bi-inbox"></i>
+        <p>За цими умовами передзамовлень немає.</p>
+        <button type="button" class="crm-btn" data-preorders-reset>Скинути фільтри</button>
+    </div>
+{% endif %}
+</div>

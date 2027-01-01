@@ -1,0 +1,3 @@
+{% if error %}<p class="go-error" role="alert"><i class="bi bi-exclamation-triangle"></i>{{ error }}</p>{% elif added %}<p class="go-error ex-ok" role="status"><i class="bi bi-check-circle"></i>Адресу додано й вибрано: {{ added }}. Натисніть «Зберегти», щоб надсилати на неї.</p>{% endif %}
+{% include 'partials/search/np_address_picker.html' with warehouse_label='На відділення' doors_label='Курʼєром за адресою' %}
+{% if added %}{% include 'partials/clients/_edit_address.html' with oob=1 %}{% endif %}

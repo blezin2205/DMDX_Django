@@ -1,0 +1,24 @@
+{# Товари передзамовлення: сторінка деталей і вікно перегляду. Стилі — preorder-preview.css. #}
+<table class="pp-table{% if order.isComplete %} pp-table--delivery{% endif %}">
+    <thead>
+        <tr>
+            <th scope="col" class="pp-name">Назва (<span id="preorder-rows-count">{{ supplies|length }}</span>)</th>
+            <th scope="col" class="pp-pack">Пакування / Тести</th>
+            <th scope="col" class="pp-cat">Категорія</th>
+            <th scope="col" class="pp-ref">REF</th>
+            <th scope="col" class="pp-smn">SMN</th>
+            <th scope="col" class="pp-num">Замовлено</th>
+            {% if order.isComplete %}
+            <th scope="col" class="pp-num">Поставлено</th>
+            <th scope="col" class="pp-num pp-num--debt">Борг</th>
+            <th scope="col" class="pp-lots"><div class="pp-lot pp-lot--head"><span>LOT</span><span>К-сть</span><span>Термін*</span><span>Замов.</span></div></th>
+            {% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for el in supplies %}{% include 'supplies/orders/preorder_detail_list_item.html' %}{% empty %}
+        <tr><td colspan="9" class="pp-empty">Товарів у передзамовленні немає</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% if order.isComplete and supplies %}<p class="pp-foot">* колір терміну придатності — відносно дати створення замовлення</p>{% endif %}

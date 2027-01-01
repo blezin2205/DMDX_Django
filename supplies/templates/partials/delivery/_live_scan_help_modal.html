@@ -1,0 +1,27 @@
+{# Пояснення live-скану. continue_url — якщо є, внизу кнопка переходу. #}
+<div class="modal fade" id="liveScanHelp" tabindex="-1" aria-labelledby="liveScanHelpLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content crm oc">
+            <div class="modal-header"><h5 class="modal-title" id="liveScanHelpLabel">Live-скан: налаштування сканера</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+            <div class="modal-body ds-help">
+                <p><b>Обовʼязково увімкніть на сканері Synchronous Mode.</b> У Storage Mode коди накопичуються в памʼяті сканера й не потрапляють на сторінку по одному.</p>
+                <div class="ds-hints">
+                    <figure class="ds-hint"><figcaption>Synchronous Mode<small>потрібен для live-скану</small></figcaption><img src="https://res.cloudinary.com/hmflrailz/image/upload/v1714903384/syncMode_cr1ova.png" alt="Код налаштування: Synchronous Mode"></figure>
+                </div>
+                <h6>Як це працює</h6>
+                <ul>
+                    <li>Сканер працює як клавіатура: вводить код і натискає Enter.</li>
+                    <li>Після кожного скану одразу зʼявляється рядок у таблиці та звук: окремий для «знайдено» і «не знайдено».</li>
+                    <li>Код зберігається в поставку у фоні. Крапка в рядку показує стан: зелена — збережено, червона — ні.</li>
+                    <li>Якщо щось не збереглося, натисніть «Надіслати ще раз».</li>
+                    <li>Тип штрих-коду виберіть як на етикетці. Якщо сканер «мовчить», клікніть у вільне місце сторінки.</li>
+                </ul>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="crm-btn" data-bs-dismiss="modal">Закрити</button>
+                {% if continue_url %}<a href="{{ continue_url }}" class="crm-btn go-primary"><i class="bi bi-lightning"></i>Перейти до live-скану</a>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,9 @@
+{% load myapp_extras %}{% comment %}Вибір передзамовлення для масових дій (Excel, статус, архів).{% endcomment %}
+{% if not order.isClosed %}{% if request.user|has_group:"admin" or request.user.is_staff %}
+<input class="form-check-input oc-check preorder-selection-checkbox"
+       type="checkbox"
+       value="{{ order.id }}"
+       name="xls_preorder_print_buttons"
+       title="Вибрати передзамовлення №{{ order.id }}"
+       aria-label="Вибрати передзамовлення №{{ order.id }}">
+{% endif %}{% endif %}

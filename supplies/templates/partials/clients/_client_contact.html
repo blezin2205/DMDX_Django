@@ -1,0 +1,9 @@
+{% load static %}<li class="cl-contact">
+    <span class="cl-contact-main">
+        <span class="cl-contact-name">{% if client.worker_NP == worker %}<img src="{% static 'images/np_logo.png' %}" alt="Нова Пошта" title="Отримувач у Новій Пошті">{% endif %}{{ worker.secondName|default_if_none:'' }} {{ worker.name }}{% if worker.middleName %} {{ worker.middleName }}{% endif %}</span>
+        {% if worker.position %}<span class="cl-contact-role">{{ worker.position }}</span>{% endif %}
+    </span>
+    <a class="cl-tel" href="tel:{{ worker.telNumber }}">{{ worker.telNumber }}</a>
+    <button type="button" class="cl-edit" data-client-modal="{% url 'editWorkerInfo' worker.id %}"
+            title="Редагувати контакт" aria-label="Редагувати контакт: {{ worker.secondName|default_if_none:'' }} {{ worker.name }}"><i class="bi bi-pencil"></i></button>
+</li>

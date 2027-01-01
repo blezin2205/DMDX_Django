@@ -1,0 +1,9 @@
+{% comment %}Шапка розділу «Склад»: активний пункт — за isAll / isChild / isSupplyStats.{% endcomment %}
+<header class="crm-head">
+    <h1>Склад</h1>
+    <nav class="btn-group home-view-switch" aria-label="Перемикання виду списку">
+        <a href="{% url 'home' %}" class="btn home-view-btn{% if isAll %} active{% endif %}"{% if isAll %} aria-current="page"{% endif %}>Всі</a>
+        <a href="{% url 'childSupply' %}" class="btn home-view-btn{% if isChild %} active{% endif %}"{% if isChild %} aria-current="page"{% endif %}>Список товарів</a>
+        <a href="{% url 'supply_statistics' %}" class="btn home-view-btn{% if isSupplyStats %} active{% endif %}"{% if isSupplyStats %} aria-current="page"{% endif %}>Статистика товарів</a>
+    </nav>
+</header>

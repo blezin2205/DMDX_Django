@@ -1,0 +1,105 @@
+/* Таблиця передзамовлення: сторінка деталей і вікно перегляду (кошики, деталі замовлення). Шапка — record-head.css, кольори — .oc. */
+.pp-dialog { max-width: min(1240px, calc(100vw - 2rem)); }
+.pp { padding: 12px 16px 14px; }
+.pp-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 24px; margin-bottom: 10px; }
+.pp .rh-org { margin: 0 4px 0 0; font-size: 1rem; font-weight: 600; color: var(--oc-ink); }
+.pp .rh-title .oc-chip { font-size: .76rem; padding: 3px 9px; }
+.pp-debt { color: var(--oc-red); }
+.pp-comment { display: flex; gap: 7px; margin: 6px 0 0; font-size: .84rem; color: var(--oc-muted); }
+.pp-comment > span { color: var(--oc-ink); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* рядки 36.7 px, партії 27.7 — як у деталях */
+.pp-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .82rem; text-align: center; }
+.pp-table > thead th { position: sticky; top: 0; z-index: 2; padding: 6px; background: #fff; border-bottom: 1px solid var(--oc-line); color: var(--oc-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.pp-table > tbody > tr { height: 36.7px; }
+.pp-table > tbody > tr > * { padding: 4px 6px; border-bottom: 1px solid var(--oc-line-soft); vertical-align: middle; overflow-wrap: anywhere; }
+.pp-table .pp-name { padding-left: 11px; text-align: left; line-height: 1.35; }
+.pp-table > tbody .pp-name { font-weight: 600; }
+.pp-pack { width: 134px; }
+.pp-cat { width: 104px; }
+.pp-ref { width: 100px; }
+.pp-smn { width: 132px; }
+.pp-num { width: 86px; font-variant-numeric: tabular-nums; }
+.pp-table > thead .pp-num { padding-inline: 2px; }
+.pp-num--debt { width: 54px; }
+.pp-num .oc-chip { padding: 1px 6px; font-size: .72rem; }
+.pp-lots { width: 336px; }
+.pp-lot { display: grid; grid-template-columns: minmax(0, 1fr) 48px 80px 66px; align-items: center; gap: 4px; min-height: 27.7px; padding: 0 6px; background: #f4f6fa; font-variant-numeric: tabular-nums; }
+.pp-lot:first-child { border-radius: 7px 7px 0 0; }
+.pp-lot:last-child { border-radius: 0 0 7px 7px; }
+.pp-lot:only-child { border-radius: 7px; }
+.pp-lot--head { min-height: 0; background: transparent; }
+.pp-lot a { color: var(--oc-info); text-decoration: none; }
+.pp-lot a:hover { text-decoration: underline; }
+.pp-lot a.is-open { border-radius: 6px; background: var(--oc-amber-soft); color: var(--oc-amber); font-weight: 600; }
+.pp-exp--today { color: var(--oc-amber); font-weight: 600; }
+.pp-exp--expired { color: var(--oc-red); font-weight: 600; }
+
+/* стан рядка — смуга зліва замість заливки */
+.pp-table > tbody > tr > .pp-name { box-shadow: inset 3px 0 0 var(--pp-state, transparent); }
+.pp-row--done { --pp-state: var(--oc-green); }
+.pp-row--partial { --pp-state: #d98a1f; }
+.pp-row--debt { --pp-state: var(--oc-red); }
+.pp-row--debt .pp-num--debt { color: var(--oc-red); font-weight: 700; }
+.pp-row--partial .pp-num--debt { color: var(--oc-amber); font-weight: 700; }
+.pp-empty { padding: 28px !important; color: var(--oc-muted); }
+.pp-foot { margin: 8px 0 0; color: var(--oc-muted); font-size: .76rem; }
+
+.pp-totals { display: contents; }
+.pp-sub { display: none; flex-wrap: wrap; gap: 0 10px; color: var(--oc-muted); font-size: .76rem; font-weight: 400; }
+.pp-sub-smn, .pp-sub-ref { display: none; }
+
+/* −/+ — як у кошиках */
+.pp-step { display: inline-flex; align-items: center; height: 24px; border: 1px solid var(--oc-line); border-radius: 7px; background: #fff; overflow: hidden; }
+.pp-step button { width: 22px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--oc-accent); font-size: .95rem; line-height: 1; }
+.pp-step button:hover:not(:disabled) { background: var(--oc-accent-soft); }
+.pp-step button:disabled { opacity: .3; }
+.pp-step button:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: -2px; }
+.pp-step b { min-width: 28px; text-align: center; }
+.pp-step.htmx-request, .pp-step:has(.htmx-request) { pointer-events: none; opacity: .6; }
+
+/* сторінка деталей: номери рядків, шапка під верхнім меню */
+.pp-page .pp-table > tbody { counter-reset: pp; }
+.pp-page .pp-table > tbody > tr { counter-increment: pp; }
+.pp-page .pp-row--done .pp-name::before, .pp-page .pp-row--partial .pp-name::before, .pp-page .pp-row--debt .pp-name::before { content: counter(pp) '.'; margin-right: 5px; color: var(--oc-muted); font-size: .74rem; font-weight: 600; }
+.pp-page .pp-num { width: 90px; }
+.pp-page .pp-num--debt { width: 54px; }
+@media (min-width: 1300px) {
+    .pp-page .pp-table > thead th { top: var(--tb-h); z-index: 5; }
+    .pp-page .pp-cat { width: 136px; }
+}
+@media (max-width: 1299.98px) { .pp-page .pp-table > thead th { position: static; } }
+@keyframes pp-flash { 50% { background: var(--oc-green-soft); } }
+.pp-flash > * { animation: pp-flash .8s ease 4; }
+.pp-flash .pp-name { color: var(--oc-red); }
+
+@media (max-width: 1139.98px) {
+    .pp-table--delivery .pp-sub { display: flex; }
+    .pp-table--delivery .pp-pack, .pp-table--delivery .pp-cat { display: none; }
+}
+@media (max-width: 899.98px) {
+    .pp-table--delivery .pp-smn { display: none; }
+    .pp-table--delivery .pp-sub-smn { display: inline; }
+    .pp-table--delivery .pp-lots { width: 296px; }
+}
+/* телефон: рядок стає карткою, вбік нічого не гортається */
+@media (max-width: 767.98px) {
+    .pp-dialog { max-width: none; }
+    .pp { padding: 10px 12px 14px; }
+    .pp-head .crm-btn { flex: 1; justify-content: center; }
+    .pp-head .crm-head-actions { width: 100%; }
+    .pp-table > thead { display: none; }
+    .pp-table, .pp-table > tbody { display: block; }
+    .pp-table > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; height: auto; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--oc-line-soft); box-shadow: inset 3px 0 0 var(--pp-state, transparent); }
+    .pp-table > tbody > tr > * { width: auto; padding: 0; border: 0; text-align: left; }
+    .pp-table > tbody > tr > .pp-name { flex: 1 1 100%; padding: 0; box-shadow: none; }
+    .pp-table td.pp-pack, .pp-table td.pp-cat, .pp-table td.pp-smn, .pp-table td.pp-ref, .pp-table td:empty { display: none; }
+    .pp-sub { display: flex; }
+    .pp-sub-smn, .pp-sub-ref { display: inline; }
+    .pp-step { height: 34px; }
+    .pp-step button { width: 36px; }
+    .pp-table > tbody > tr > .pp-num { display: inline-flex; flex: none; width: auto; align-items: center; gap: 5px; white-space: nowrap; }
+    .pp-num::before { content: attr(data-label) ' '; color: var(--oc-muted); font-weight: 400; }
+    .pp-table > tbody > tr > .pp-lots { flex: 1 1 100%; width: auto; text-align: center; }
+}
+.pp { max-width: 1316px; margin-inline: auto; }

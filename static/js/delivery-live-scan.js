@@ -10,11 +10,12 @@
     const bySmn = new Map();
     const byRef = new Map();
     for (const gs of items) {
-      if (gs.SMN_code) {
+      // як на сервері: з однакових SMN — найстаріший товар, а REF, що є в кількох, не визначає жодного
+      if (gs.SMN_code && !(bySmn.has(gs.SMN_code) && bySmn.get(gs.SMN_code).id < gs.id)) {
         bySmn.set(gs.SMN_code, gs);
       }
       if (gs.ref) {
-        byRef.set(gs.ref, gs);
+        byRef.set(gs.ref, byRef.has(gs.ref) ? null : gs);
       }
     }
     return { bySmn, byRef };
@@ -175,7 +176,8 @@
       gs = findGeneralSupplyBySmn(parsed.smn, index);
     }
     const expiry = parseExpiryYyMmDd(parsed.dateExpired);
-    if (gs) {
+    // без терміну сервер не додає товар на склад, тож і тут це «не знайдено»
+    if (gs && expiry) {
       return {
         recognized: true,
         raw,
@@ -191,8 +193,9 @@
       recognized: false,
       raw,
       smn: parsed.smn,
+      byRef: parsed.searchByRef,
       lot: parsed.lot || '',
-      expiryLabel: parsed.dateExpired || '—',
+      expiryLabel: expiry ? formatDateDisplay(expiry) : (parsed.dateExpired || '—'),
     };
   }
 

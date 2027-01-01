@@ -1,215 +1,58 @@
-{% load myapp_extras %}
-{% load static %}
-
-{% include 'supplies/base/header_mobile.html' %}
-
-<nav class="navbar navbar-expand-md shadow-sm d-none d-md-block app-topbar">
-    <div class="container-fluid px-4 py-1 app-topbar-inner">
-        <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#collapseNavbar">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="navbar-collapse collapse" id="collapseNavbar">
-            <ul class="navbar-nav gap-3">
-                <li class="nav-item">
-                    <a href="/" class="btn btn-soft{% if isHome %} active fw-medium{% endif %}" aria-current="page">
-                        <i class="bi bi-box-seam me-1"></i>Склад
-                    </a>
-                </li>
-
-                <li class="nav-item">
-                    <a href="/orders" class="btn btn-soft{% if isOrders %} active fw-medium{% endif %}" aria-current="page">
-                        <i class="bi bi-clipboard-check me-1"></i>Замовлення{% if cartCountData.orders_pinned > 0 %} <span class="badge bg-danger">{{ cartCountData.orders_pinned }}</span>{% endif %}{% if cartCountData.orders_incomplete > 0 %} <span class="badge bg-warning text-dark">{{ cartCountData.orders_incomplete }}</span>{% endif %}
-                    </a>
-                </li>
-
-                <li class="nav-item">
-                    <a href="/preorders" class="btn btn-soft{% if isPreordersTab %} active fw-medium{% endif %}" aria-current="page">
-                        <i class="bi bi-clipboard me-1"></i>Передзамовлення{% if cartCountData.preorders_pinned > 0 %} <span class="badge bg-danger">{{ cartCountData.preorders_pinned }}</span>{% endif %}{% if cartCountData.preorders_incomplete > 0 %} <span class="badge bg-info">{{ cartCountData.preorders_incomplete }}</span>{% endif %}
-                    </a>
-                </li>
-
-                {% if request.user|has_group:"empl" or request.user.is_staff %}
-                    <li class="nav-item">
-                        <a href="/clientsInfo" class="btn btn-soft{% if isClients %} active fw-medium{% endif %}" aria-current="page">
-                            <i class="bi bi-people me-1"></i>Клієнти
-                        </a>
-                    </li>
-                {% endif %}
-            </ul>
-
-            {% if request.user|has_group:"empl" or request.user.is_staff %}
-            <ul class="navbar-nav ms-auto me-4">
-                    {% if cartCountData.order_to_send_today > 0 %}
-                        <li class="nav-item">
-                        <div class="btn btn-soft-danger d-flex align-items-center justify-content-center gap-2 py-2 px-3" style="height: 40px;" data-bs-toggle="tooltip" 
-                        data-bs-placement="bottom" 
-                        title="Відправити замовлень сьогодні">
-                            <i class="bi bi-exclamation-circle"></i>
-                            <span>{{ cartCountData.order_to_send_today }}</span>
-                        </div>
-                    </li>
-                    {% endif %}
-                    {% if cartCountData.expired_orders > 0 %}
-                    <li class="nav-item ms-2">
-                        <div class="btn btn-soft-danger d-flex align-items-center justify-content-center gap-2 py-2 px-3" style="height: 40px;" data-bs-toggle="tooltip" 
-                        data-bs-placement="bottom" 
-                        title="Прострочені замовлення">
-                        <i class="bi bi-exclamation-triangle"></i>
-                            <span>{{ cartCountData.expired_orders }}</span>
-                        </div>
-                    </li>
-                    {% endif %}
-                    {% if cartCountData.orders_with_uncompleted_np > 0 %}
-                    <li class="nav-item ms-2">
-                        <button type="button" class="btn btn-soft-danger d-flex align-items-center justify-content-center gap-2 py-2 px-2 border-0" style="height: 40px;"
-                        data-bs-toggle="modal"
-                        data-bs-target="#npUncompletedOrdersModal"
-                        title="Накладні НП з незавершеним статусом — натисніть для списку">
-                        <img src="{% static 'images/np_icon.png' %}" width="30" height="29" alt="" style="border-radius: 4px">
-                            <span>{{ cartCountData.orders_with_uncompleted_np }}</span>
-                        </button>
-                    </li>
-                    {% endif %}
-        </ul>
-            {% elif request.user|has_group:"client" %}
-                <ul class="navbar-nav ms-auto me-4">
-                    <li class="nav-item">
-                        <div class="text-center">
-                            <!-- <h5 class="mb-1">DIAMEDIX UA</h5>
-                            <p class="text-muted small mb-0">
-                                Тестова версія для формування замовлень. Щодо питань та зауважень прошу звертатись за телефоном: 
-                                <a href="tel:099-243-89-18" class="text-primary">099-243-89-18</a>, Олександр.
-                            </p> -->
-                        </div>
-                    </li>
-                </ul>
-            {% endif %}
-
-            <ul class="navbar-nav align-items-center ms-3 gap-2 flex-row app-topbar-carts">
-                <li class="nav-item topbar-cart-slot">
-                    <div id="booked-cart-badge" hx-get="{% url 'booked-cart-badge-count' %}" hx-trigger="subscribe-booked-cart-badge-count from:body">
-                        {% include 'booked_flow/booked-cart-badge.html' %}
-                    </div>
-                </li>
-                <li class="nav-item topbar-cart-slot" id="precart-badge" hx-get="{% url 'precart-count' %}" hx-trigger="subscribe_precart from:body">
-                    {% include 'partials/cart/precart-badge.html' %}
-                </li>
-                <li class="nav-item topbar-cart-slot" id="cart-badge" hx-get="{% url 'cart-count' %}" hx-trigger="subscribe from:body">
-                    {% include 'partials/cart/cart-badge.html' %}
-                </li>
-                <li class="nav-item">
-                    <span class="topbar-user">
-                        <i class="bi bi-person-circle me-2"></i>
-                        {{ request.user.first_name }} {{ request.user.last_name }}
-                    </span>
-                </li>
-                <li class="nav-item">
-                    <div class="dropdown">
-                        <button class="btn btn-soft dropdown-toggle" type="button" id="dropdownMenuButton" aria-expanded="false">
-                            <i class="bi bi-grid-1x2-fill"></i>
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end shadow-sm app-menu-dropdown" aria-labelledby="dropdownMenuButton">
-                            {% if request.user.is_staff or request.user|has_group:"empl" %}
-                                <div class="dropdown-section-title">Робоче</div>
-                                <a class="dropdown-item" href="{% url 'nova_poshta_registers' %}">
-                                    <i class="bi bi-truck me-2"></i>Реєстри НП
-                                </a>
-                                <a class="dropdown-item" href="{% url 'all_deliveries' %}">
-                                    <i class="bi bi-box me-2"></i>Поставки
-                                </a>
-                                <a class="dropdown-item" href="/serviceNotes">
-                                    <i class="bi bi-tools me-2"></i>Сервісні записи
-                                </a>
-                                <a class="dropdown-item" href="/allDevices">
-                                    <i class="bi bi-cpu me-2"></i>Прилади
-                                </a>
-                                <div class="dropdown-divider"></div>
-                                <button class="dropdown-section-toggle" type="button" id="createSectionToggle" aria-expanded="false" aria-controls="createSectionBody">
-                                    <span class="dropdown-section-title mb-0">Додати</span>
-                                    <i class="bi bi-chevron-down section-arrow"></i>
-                                </button>
-                                <div class="dropdown-section-body" id="createSectionBody">
-                                    <a class="dropdown-item" href="{% url 'upload_supplies_for_new_delivery' %}">
-                                        <i class="bi bi-box me-2"></i>Нову поставку
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'create_note' %}">
-                                        <i class="bi bi-journal-plus me-2"></i>Сервісну замітку
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'addClient' %}">
-                                        <i class="bi bi-person-plus me-2"></i>Клієнта (нова організація)
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'auth' %}">
-                                        <i class="bi bi-person-plus me-2"></i>Створити клієнта (аккаунт)
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'add-new-city' %}">
-                                        <i class="bi bi-building me-2"></i>Місто
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'add-new-supply-category' %}">
-                                        <i class="bi bi-tags me-2"></i>Категорію товара
-                                    </a>
-                                    <a class="dropdown-item" href="{% url 'add-general-supply' %}">
-                                        <i class="bi bi-box-seam me-2"></i>Назву товара
-                                    </a>
-                                </div>
-                            {% endif %}
-
-                            <div class="dropdown-divider"></div>
-                            <div class="dropdown-section-title">Акаунт</div>
-                            {% if request.user.is_staff or request.user|has_group:"empl" %}
-                                <a class="dropdown-item" href="{% url 'app_settings' %}">
-                                    <i class="bi bi-gear me-2"></i>Налаштування
-                                </a>
-                            {% endif %}
-                            <a class="dropdown-item text-danger" href="{% url 'logout' %}">
-                                <i class="bi bi-box-arrow-right me-2"></i>Вийти
-                            </a>
-                        </div>
-                    </div>
-                </li>
-            </ul>
+{% load myapp_extras orders_collection static %}{% comment %}Шапка застосунку, одна для всіх екранів. Стилі — app-shell.css, поведінка — topbar.js.
+Від 992 px розділи стоять рядком, вужче — у меню за кнопкою ліворуч.{% endcomment %}
+{% with is_team=request.user|is_team %}
+<header class="tb">
+    <div class="tb-bar">
+        <button type="button" class="tb-burger" data-tb-toggle aria-controls="tb-menu" aria-expanded="false" aria-label="Меню"><i class="bi bi-list" aria-hidden="true"></i>{% if is_team %}{% if cartCountData.order_to_send_today or cartCountData.expired_orders or cartCountData.orders_with_uncompleted_np %}<span class="tb-dot"></span>{% endif %}{% endif %}</button>
+        <a class="tb-brand" href="/" aria-label="DMDX, на головну">DMDX</a>
+        <nav class="tb-nav" aria-label="Розділи">{% include 'supplies/base/_topbar_nav.html' %}</nav>
+        <div class="tb-side">
+            {% if is_team %}<div class="tb-alerts">{% include 'supplies/base/_topbar_alerts.html' %}</div>{% endif %}
+            <div class="tb-carts">
+                <div id="booked-cart-badge" hx-get="{% url 'booked-cart-badge-count' %}" hx-trigger="subscribe-booked-cart-badge-count from:body">{% include 'booked_flow/booked-cart-badge.html' %}</div>
+                <div id="precart-badge" hx-get="{% url 'precart-count' %}" hx-trigger="subscribe_precart from:body">{% include 'partials/cart/precart-badge.html' %}</div>
+                <div id="cart-badge" hx-get="{% url 'cart-count' %}" hx-trigger="subscribe from:body">{% include 'partials/cart/cart-badge.html' %}</div>
+            </div>
+            <button type="button" class="tb-user" data-tb-toggle aria-controls="tb-menu" aria-expanded="false" title="Меню: {{ request.user|user_full_name }}">
+                <span class="tb-avatar" aria-hidden="true">{{ request.user|user_initials }}</span>
+                <span class="tb-user-name">{{ request.user|user_full_name }}</span>
+                <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+            </button>
         </div>
     </div>
-</nav>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const dropdownMenu = document.querySelector('.app-topbar .app-menu-dropdown');
-        const dropdownButton = document.getElementById('dropdownMenuButton');
-        const createSectionToggle = document.getElementById('createSectionToggle');
-        const createSectionBody = document.getElementById('createSectionBody');
-
-        if (dropdownMenu && dropdownButton) {
-            dropdownButton.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const isShown = dropdownMenu.classList.contains('show');
-                dropdownMenu.classList.toggle('show', !isShown);
-                dropdownButton.setAttribute('aria-expanded', isShown ? 'false' : 'true');
-            });
-
-            dropdownMenu.addEventListener('click', function(e) {
-                e.stopPropagation();
-            });
-
-            document.addEventListener('click', function() {
-                dropdownMenu.classList.remove('show');
-                dropdownButton.setAttribute('aria-expanded', 'false');
-                if (createSectionToggle && createSectionBody) {
-                    createSectionToggle.setAttribute('aria-expanded', 'false');
-                    createSectionBody.classList.remove('show');
-                }
-            });
-        }
-
-        if (createSectionToggle && createSectionBody) {
-            createSectionToggle.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const isOpen = createSectionBody.classList.contains('show');
-                createSectionBody.classList.toggle('show', !isOpen);
-                createSectionToggle.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-            });
-        }
-    });
-</script>
-
+    <div class="tb-menu{% if is_team %} tb-menu--team{% endif %}" id="tb-menu" hidden>
+        <nav class="tb-menu-nav" aria-label="Розділи">{% include 'supplies/base/_topbar_nav.html' %}</nav>
+        {% if is_team %}
+        <div class="tb-menu-alerts">{% include 'supplies/base/_topbar_alerts.html' %}</div>
+        {% with is_admin=request.user|has_group:'admin' is_empl=request.user|has_group:'empl' is_engineer=request.user|has_group:'engineer' path=request.path %}
+        <section>
+            <h2>Робоче</h2>
+            {% url 'nova_poshta_registers' as u_reg %}{% url 'all_deliveries' as u_del %}{% url 'allDevices' as u_dev %}
+            <a href="{{ u_reg }}"{% if path == u_reg %} aria-current="page"{% endif %}><i class="bi bi-truck"></i>Реєстри НП</a>
+            {% if is_admin %}<a href="{{ u_del }}"{% if path == u_del %} aria-current="page"{% endif %}><i class="bi bi-box"></i>Поставки</a>{% endif %}
+            <a href="/serviceNotes"{% if path == '/serviceNotes' %} aria-current="page"{% endif %}><i class="bi bi-tools"></i>Сервісні записи</a>
+            <a href="{{ u_dev }}"{% if path == u_dev %} aria-current="page"{% endif %}><i class="bi bi-cpu"></i>Прилади</a>
+        </section>
+        <section>
+            <h2>Додати</h2>
+            {% url 'upload_supplies_for_new_delivery' as u_newdel %}{% url 'create_note' as u_note %}{% url 'addClient' as u_client %}{% url 'auth' as u_auth %}{% url 'add-new-city' as u_city %}{% url 'add-new-supply-category' as u_cat %}{% url 'add-general-supply' as u_name %}
+            {% if is_admin %}<a href="{{ u_newdel }}"{% if path == u_newdel %} aria-current="page"{% endif %}><i class="bi bi-box"></i>Нову поставку</a>{% endif %}
+            {% if is_admin or is_engineer %}<a href="{{ u_note }}"{% if path == u_note %} aria-current="page"{% endif %}><i class="bi bi-journal-plus"></i>Сервісний запис</a>{% endif %}
+            {% if is_admin or is_empl %}<a href="{{ u_client }}"{% if path == u_client %} aria-current="page"{% endif %}><i class="bi bi-building"></i>Клієнта (нова організація)</a>{% endif %}
+            <a href="{{ u_auth }}"{% if path == u_auth %} aria-current="page"{% endif %}><i class="bi bi-person-plus"></i>Клієнта (акаунт)</a>
+            {% if is_admin or is_empl %}<a href="{{ u_city }}"{% if path == u_city %} aria-current="page"{% endif %}><i class="bi bi-geo-alt"></i>Місто</a>
+            <a href="{{ u_cat }}"{% if path == u_cat %} aria-current="page"{% endif %}><i class="bi bi-tags"></i>Категорію товару</a>{% endif %}
+            <a href="{{ u_name }}"{% if path == u_name %} aria-current="page"{% endif %}><i class="bi bi-box-seam"></i>Назву товару</a>
+        </section>
+        {% endwith %}
+        {% endif %}
+        <section class="tb-menu-account">
+            <h2>{{ request.user|user_full_name }}</h2>
+            {% if request.user|has_group:'admin' %}<a href="{% url 'app_settings' %}"{% if request.path == '/app_settings' %} aria-current="page"{% endif %}><i class="bi bi-gear"></i>Налаштування</a>{% endif %}
+            <a class="tb-logout" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right"></i>Вийти</a>
+        </section>
+    </div>
+</header>
+{% endwith %}
+<script src="{% static 'js/topbar.js' %}" defer></script>

@@ -1,0 +1,8 @@
+{% load orders_collection %}{% comment %}
+Чіпи передзамовлення: стан поставки → архів. Спільні для трьох виглядів.
+{% endcomment %}
+{% with meta=order|preorder_state_meta %}
+    <span class="oc-chip {{ meta.chip }}"><i class="bi {{ meta.icon }}"></i>{{ meta.label }}</span>
+{% endwith %}
+{% if order.isClosed %}<span class="oc-chip"><i class="bi bi-archive"></i>Архів</span>{% endif %}
+{% if not order.isPreorder %}<span class="oc-chip oc-chip--ghost"><i class="bi bi-clipboard2"></i>Договір</span>{% endif %}

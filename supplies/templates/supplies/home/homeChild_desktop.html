@@ -1,13 +1,13 @@
 {% extends 'supplies/home/home_child_base.html' %}
 {% load myapp_extras %}
 
-{% block child_list_wrapper_extra %} px-2{% endblock %}
+{% block child_list_wrapper_extra %}home-table-wrap{% endblock %}
 
 {% block child_supply_list %}
-    <table class="table centred mt-3 w-auto mx-auto table-sm align-middle compact-supply-table">
-      <thead class="thead-dark">
+    <table class="table centred table-sm align-middle compact-supply-table home-stock home-stock--flat">
+      <thead>
         <tr>
-          <th scope="col" class="textAlignLeft col-name">{{ supplies|length }} Назва товару</th>
+          <th scope="col" class="textAlignLeft col-name">Назва товару</th>
           <th scope="col" class="col-pack">Пакування / Тести</th>
           <th scope="col" class="col-category">Категорія</th>
           <th scope="col" class="col-ref">REF</th>
@@ -22,7 +22,7 @@
       <tbody>
         {% for el in supplies %}
         <tr>
-          <th scope="row" class="text-start col-name">{{ el.general_supply.name }}</th>
+          <th scope="row" class="text-start col-name"><span class="home-name">{{ el.general_supply.name }}</span></th>
           <td class="truncate-cell col-pack" title="{{ el.general_supply.package_and_tests|default_if_none:'' }}">{{ el.general_supply.package_and_tests|default_if_none:'' }}</td>
           <td class="truncate-cell col-category" title="{{ el.general_supply.category.name }}">{{ el.general_supply.category.name }}</td>
           <td class="truncate-cell col-ref" title="{{ el.general_supply.ref|default_if_none:'' }}">
@@ -35,24 +35,10 @@
               {% if el.supplyLot is not none %}{{ el.supplyLot }}{% endif %}
           </td>
           <td class="col-qty">
-              <span style="font-weight: 600">{{ el.count }}</span>
-              {% if el.countOnHold %}
-              <span
-                  style="background-color: orange; font-weight: 600; cursor: pointer;"
-                  class="px-2 rounded-2 on-hold-trigger"
-                  data-bs-toggle="popover"
-                  data-bs-trigger="click"
-                  data-bs-placement="left"
-                  data-bs-html="true"
-                  data-bs-content="<div class='popover-data' style='min-width: 200px;'><div class='spinner-border spinner-border-sm' role='status'><span class='visually-hidden'>Loading...</span></div></div>"
-                  data-supply-id="{{ el.id }}">{{ el.countOnHold }}</span>
-              {% endif %}
-              {% if el.preCountOnHold %}<span style="background-color: #5bc0de; font-weight: 600" class="px-2 rounded-2">{{ el.preCountOnHold }}</span>{% endif %}
+              {% include 'partials/supplies/_lot_qty.html' with supp=el %}
           </td>
           <td class="col-exp">
-              <div style="color:{% if el.date_is_good %}blue{% elif el.date_is_today %}orange{% else %}red{% endif %};">
-                {{ el.expiredDate|date:"d.m.Y" }}
-              </div>
+              {% include 'partials/supplies/_lot_exp.html' with supp=el %}
           </td>
           <td class="col-updated">{{ el.dateCreated|date:"d.m.Y" }}</td>
           <td class="col-cart text-end align-middle">

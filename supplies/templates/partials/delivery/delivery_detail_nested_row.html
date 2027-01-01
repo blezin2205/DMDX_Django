@@ -1,88 +1,26 @@
-{% load myapp_extras %}
-<tr id="delivery-detail-nested-row-{{ line.id }}" class="delivery-detail-nested-row"{% if hx_swap_oob %} hx-swap-oob="{{ hx_swap_oob }}"{% endif %}>
-  {% if line.general_supply %}
-    <td class="supply-lot-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view">
-        <span class="lot-value">{{ line.supplyLot|default:"—" }}</span>
-      </div>
-    </td>
-    <td class="supply-qty-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view">
-        <span class="qty-value fw-semibold{% if line.isHandleAdded %} qty-value--manual{% endif %}">{{ line.count }}</span>
-      </div>
-    </td>
-    <td class="supply-exp-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view">
-        {% if line.expiredDate %}
-          <span class="order-detail-date--{% if line.date_is_good %}good{% elif line.date_is_today %}today{% else %}bad{% endif %}">
-            {{ line.expiredDate|date:"d.m.Y" }}
-          </span>
-        {% else %}—{% endif %}
-      </div>
-    </td>
+{% load myapp_extras %}{% delivery_line_scan_expiry line as expiry %}{% delivery_line_expiry_status line as expiry_status %}
+<tr id="delivery-detail-nested-row-{{ line.id }}" data-count="{{ line.count|default_if_none:0 }}">
+    <td class="supply-lot-col">{{ line.supplyLot|default:"—" }}</td>
+    <td class="supply-qty-col"><span class="home-qty{% if line.isHandleAdded %} dl-manual-qty{% endif %}"{% if line.isHandleAdded %} title="Додано вручну"{% endif %}>{{ line.count|default_if_none:0 }}</span></td>
+    <td class="supply-exp-col">{% if expiry %}<span{% if expiry_status == 'bad' %} class="home-exp--expired"{% elif expiry_status == 'today' %} class="home-exp--today"{% endif %}>{{ expiry|date:"d.m.Y" }}</span>{% else %}{{ line.expiredDate_desc|default:"—" }}{% endif %}</td>
     {% if not delivery_order.isHasBeenSaved %}
-    <td class="delivery-detail-actions-col text-nowrap">
-      <div class="delivery-nested-cell delivery-nested-cell--actions">
-          <button type="button" class="btn btn-sm btn-outline-warning"
-            hx-post="{% url 'add_gen_sup_in_delivery_order_manual_list_edit_action' %}"
-            hx-vals='{"item_id": {{ line.id }}{% if staging %}, "context": "staging"{% endif %}}'
-            hx-target="closest tr.delivery-detail-nested-row"
-            hx-swap="outerHTML">
-            <i class="bi bi-pencil"></i>
-          </button>
-          {% if staging %}
-          <button type="button" class="btn btn-sm btn-outline-danger"
-            hx-post="{% url 'add_gen_sup_in_delivery_order_manual_list_delete_action' %}"
-            hx-vals='{"del_sup_id": "{{ line.id }}"}'
-            hx-target="closest tr.delivery-detail-nested-row"
-            hx-swap="delete">
-            <i class="bi bi-trash3"></i>
-          </button>
-          {% endif %}
-      </div>
-    </td>
-    {% endif %}
-  {% else %}
-    <td class="supply-lot-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view">{{ line.supplyLot|default:"—" }}</div>
-    </td>
-    <td class="supply-qty-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view fw-semibold">{{ line.count }}</div>
-    </td>
-    <td class="supply-exp-col">
-      <div class="delivery-nested-cell delivery-nested-cell--view">
-        {% delivery_line_scan_expiry line as scan_expiry %}
-        {% delivery_line_expiry_status line as expiry_status %}
-        {% if scan_expiry %}
-          <span class="{% if expiry_status %}order-detail-date--{{ expiry_status }}{% endif %}">
-            {{ scan_expiry|date:"d.m.Y" }}
-          </span>
-        {% elif line.expiredDate_desc %}
-          <span class="small text-muted">{{ line.expiredDate_desc }}</span>
-        {% else %}—{% endif %}
-      </div>
-    </td>
-    {% if not delivery_order.isHasBeenSaved %}
-    <td class="delivery-detail-actions-col text-nowrap">
-      <div class="delivery-nested-cell delivery-nested-cell--actions">
-        {% if line|can_delivery_manual_merge %}
-        <button type="button" class="btn btn-sm btn-outline-primary delivery-manual-merge-open"
-          title="Привʼязати товар вручну"
-          hx-get="{% url 'unrecognized-line-manual-merge-modal' delivery_order.id line.id %}"
-          hx-target="#delivery-manual-merge-modal-root"
-          hx-swap="innerHTML">
-          <i class="bi bi-link-45deg"></i>
-        </button>
+    <td class="dl-act"><div>
+        {% if line.general_supply %}
+        <button type="button" class="oc-iconbtn" title="Змінити" aria-label="Змінити"
+                hx-post="{% url 'add_gen_sup_in_delivery_order_manual_list_edit_action' %}"
+                hx-vals='{"item_id": {{ line.id }}{% if staging %}, "context": "staging"{% endif %}}'
+                hx-target="closest tr" hx-swap="outerHTML"><i class="bi bi-pencil"></i></button>
+        {% elif line|can_delivery_manual_merge %}
+        <button type="button" class="oc-iconbtn" title="Привʼязати товар вручну" aria-label="Привʼязати товар вручну"
+                hx-get="{% url 'unrecognized-line-manual-merge-modal' delivery_order.id line.id %}"
+                hx-target="#delivery-manual-merge-modal-root" hx-swap="innerHTML"><i class="bi bi-link-45deg"></i></button>
         {% endif %}
-        <button type="button" class="btn btn-sm btn-outline-danger"
-          hx-post="{% url 'add_gen_sup_in_delivery_order_manual_list_delete_action' %}"
-          hx-vals='{"del_sup_id": "{{ line.id }}"}'
-          hx-target="closest tr.delivery-detail-nested-row"
-          hx-swap="delete">
-          <i class="bi bi-trash3"></i>
-        </button>
-      </div>
-    </td>
+        {% if staging or not line.general_supply %}
+        <button type="button" class="oc-iconbtn oc-iconbtn--danger" title="Видалити" aria-label="Видалити" data-delete-line
+                hx-post="{% url 'add_gen_sup_in_delivery_order_manual_list_delete_action' %}"
+                hx-vals='{"del_sup_id": "{{ line.id }}"}'
+                hx-target="closest tr" hx-swap="none"><i class="bi bi-trash3"></i></button>
+        {% endif %}
+    </div></td>
     {% endif %}
-  {% endif %}
 </tr>

@@ -1,0 +1,1 @@
+{% if supp.date_is_good %}<span>{{ supp.expiredDate|date:"d.m.Y" }}</span>{% elif supp.date_is_today %}<span class="home-exp--today" title="Термін спливає сьогодні">{{ supp.expiredDate|date:"d.m.Y" }}</span>{% else %}<span class="home-exp--expired" title="Прострочено">{{ supp.expiredDate|date:"d.m.Y" }}</span>{% endif %}

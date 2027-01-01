@@ -1,130 +1,43 @@
 {% extends 'supplies/base/base.html' %}
 {% load static %}
-{% load myapp_extras %}
-
-{% block title %}
-{{ title }}
-{% endblock %}
-
+{% block title %}{{ title }}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/nova-poshta-registers.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<div class="container py-3 pb-4">
-    {% if not registers.object_list %}
-        <div class="alert alert-light border shadow-sm rounded-3 mb-0">
-            <div class="d-flex align-items-start gap-2">
-                <i class="bi bi-inbox fs-4 text-muted flex-shrink-0"></i>
-                <div>
-                    <div class="fw-semibold">Реєстрів поки немає</div>
-                    <p class="small text-muted mb-0 mt-1">Після формування реєстрів НП вони з’являться на цій сторінці.</p>
-                </div>
-            </div>
-        </div>
-    {% else %}
-        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
-            {% for register in registers %}
-                <div class="col d-flex">
-                    <article class="card np-register-card w-100">
-                        <div class="np-register-barcode-wrap">
-                            {% if register.barcode_url %}
-                                <img src="{{ register.barcode_url }}" class="img-fluid" alt="Штрихкод реєстру {{ register.barcode_string }}">
-                            {% elif register.barcode %}
-                                <img src="{{ register.barcode.url }}" class="img-fluid" alt="Штрихкод реєстру {{ register.barcode_string }}">
-                            {% else %}
-                                <div class="text-muted small text-center py-3">Немає зображення штрихкоду</div>
-                            {% endif %}
-                        </div>
-
-                        <div class="card-body d-flex flex-column flex-grow-1 p-0">
-                            <div class="px-3 pt-3 pb-2">
-                                <span class="small text-uppercase fw-semibold text-secondary" style="letter-spacing: 0.03em;">Замовлення в реєстрі</span>
-                                {% if register.for_orders %}
-                                    <span class="small text-muted ms-1">— всього {{ register.for_orders|length }}</span>
-                                {% endif %}
-                            </div>
-
-                            {% if register.for_orders %}
-                                <div class="np-register-orders px-3 pb-3 flex-grow-1">
-                                    <ul class="small mb-0 np-register-orders-list">
-                                        {% for ordr in register.for_orders %}
-                                            <li class="text-break">{{ ordr }}</li>
-                                        {% endfor %}
-                                    </ul>
-                                </div>
-                            {% else %}
-                                <div class="px-3 pb-2 flex-grow-1">
-                                    <p class="small text-muted mb-0">Немає прив’язаних номерів замовлень у записі.</p>
-                                </div>
-                            {% endif %}
-
-                            <div class="np-register-actions p-3 border-top mt-auto">
-                                {% if register.register_url %}
-                                    <a href="{{ register.register_url }}" class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2" target="_blank" rel="noopener noreferrer">
-                                        <i class="bi bi-file-earmark-pdf"></i>
-                                        Реєстр PDF
-                                    </a>
-                                {% else %}
-                                    <button type="button" class="btn btn-outline-secondary w-100" disabled title="Посилання на PDF відсутнє">
-                                        <i class="bi bi-file-earmark-x me-1"></i>
-                                        PDF недоступний
-                                    </button>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="card-footer text-muted py-2 px-3">
-                            <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap">
-                                <i class="bi bi-calendar3"></i>
-                                <span>{{ register.date }}</span>
-                                {% if register.barcode_string %}
-                                    <span class="text-secondary">·</span>
-                                    <span class="font-monospace small">{{ register.barcode_string }}</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </article>
-                </div>
-            {% endfor %}
-        </div>
-
-        {% if registers.paginator.num_pages > 1 %}
-            <nav class="mt-4 pt-2" aria-label="Навігація по сторінках реєстрів">
-                <ul class="pagination justify-content-center flex-wrap mb-0">
-                    {% if registers.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link" href="{% my_url 1 'page' request.GET.urlencode %}" aria-label="Перша">&laquo;&laquo;</a>
-                        </li>
-                        <li class="page-item">
-                            <a class="page-link" href="{% my_url registers.previous_page_number 'page' request.GET.urlencode %}" aria-label="Попередня">&laquo;</a>
-                        </li>
-                    {% endif %}
-
-                    {% for num in registers.paginator.page_range %}
-                        {% if registers.number == num %}
-                            <li class="page-item active"><span class="page-link">{{ num }}</span></li>
-                        {% elif num > registers.number|add:'-3' and num < registers.number|add:'3' %}
-                            <li class="page-item">
-                                <a class="page-link" href="{% my_url num 'page' request.GET.urlencode %}">{{ num }}</a>
-                            </li>
-                        {% endif %}
-                    {% endfor %}
-
-                    {% if registers.has_next %}
-                        <li class="page-item">
-                            <a class="page-link" href="{% my_url registers.next_page_number 'page' request.GET.urlencode %}" aria-label="Наступна">&raquo;</a>
-                        </li>
-                        <li class="page-item">
-                            <a class="page-link" href="{% my_url registers.paginator.num_pages 'page' request.GET.urlencode %}" aria-label="Остання">&raquo;&raquo;</a>
-                        </li>
-                    {% endif %}
-                </ul>
-                <p class="text-center text-muted small mt-2 mb-0">
-                    Сторінка {{ registers.number }} з {{ registers.paginator.num_pages }}
-                </p>
-            </nav>
-        {% endif %}
-    {% endif %}
+<div class="crm oc">
+<header class="crm-head"><h1>{{ title }}</h1></header>
+<form method="get" action="{{ request.path }}" id="ex-form" autocomplete="off"
+      hx-get="{{ request.path }}" hx-trigger="submit, change, input delay:350ms from:#ex-search"
+      hx-target="#ex-results" hx-select="#ex-results" hx-swap="outerHTML" hx-select-oob="#ex-reset"
+      hx-replace-url="true" hx-sync="this:replace">
+    <section class="crm-card" aria-label="Фільтри"><div class="crm-filters">
+        <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук</span><input type="search" id="ex-search" name="q" value="{{ query }}" placeholder="Номер реєстру, накладної, замовлення або клієнт"></label>
+        <span id="ex-reset">{% if query %}<a class="crm-btn crm-btn--quiet" href="{{ request.path }}"><i class="bi bi-x-lg"></i>Скинути</a>{% endif %}</span>
+    </div></section>
+</form>
+<div id="ex-results">
+    {% if registers %}
+    <div class="ex-regs">
+        {% for register in registers %}
+        <article class="ex-reg">
+            <header><div><h2>{{ register.barcode_string }}</h2><span>{{ register.date }}</span></div>
+                {% if register.register_url %}<a class="crm-btn" href="{{ register.register_url }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-pdf"></i>PDF</a>{% else %}<span class="oc-chip">PDF немає</span>{% endif %}</header>
+            {% if register.barcode_url or register.barcode %}<img src="{% if register.barcode_url %}{{ register.barcode_url }}{% else %}{{ register.barcode.url }}{% endif %}" alt="Штрихкод реєстру {{ register.barcode_string }}" loading="lazy">{% else %}<p class="ex-muted">Штрихкоду немає</p>{% endif %}
+            <h3>Замовлення <b>{{ register.lines|length }}</b></h3>
+            <ul>{% for number, client in register.lines %}<li>{% if number in existing_orders %}<a href="/orders/{{ number }}/0">№{{ number }}</a>{% elif number %}<b>№{{ number }}</b>{% endif %}<span>{{ client }}</span></li>{% empty %}<li><span>Номерів замовлень у записі немає</span></li>{% endfor %}</ul>
+        </article>
+        {% endfor %}
+    </div>
+    {% include 'partials/common/_page_nav.html' with page=registers %}
+    {% else %}<p class="ex-empty">{% if query %}За запитом «{{ query }}» реєстрів немає.{% else %}Реєстрів ще немає. Вони зʼявляться тут після формування реєстру зі сторінки замовлень.{% endif %}</p>{% endif %}
+</div>
 </div>
 {% endblock %}

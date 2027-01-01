@@ -2,7 +2,12 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseRedirect, HttpResponse, FileResponse, JsonResponse
 from .NPModels import *
-from .views import delete_np_parsel_document, update_order_status_core, _order_singleton_for_card
+from django.views.decorators.http import require_POST
+from .access import client_sees_only_own, team_only
+from .decorators import allowed_users
+from .np_address import SEARCH_LIMIT, find_city, refresh_cities, search_addresses
+from .np_waybills import FINAL_STATUS_CODES, delete_waybill, tracking_query
+from .views import update_order_status_core, _order_singleton_for_card
 from .forms import *
 import json
 from django.contrib import messages
@@ -14,13 +19,15 @@ from asgiref.sync import async_to_sync, sync_to_async
 from django.conf import settings
 import datetime
 import logging
+import re
 import asyncio
 import aiohttp
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, Iterable, List, Tuple
 import time
-from django.db.models import Q, QuerySet
-from django.utils import timezone
+from django.db import transaction
+from django.db.models import F, Func, Q, QuerySet, TextField, Value
+from django.utils import timezone, translation
 import ssl
 from django.core.paginator import Paginator
 from django.core.cache import cache
@@ -76,56 +83,47 @@ def httpRequest(request):
     return render(request, "supplies/http_response.html", {'data': data["data"]})
 
 
+@team_only
 def nova_poshta_registers(request):
-    registers = RegisterNPInfo.objects.all().order_by('-id')
-    paginator = Paginator(registers, 6)
-    page_number = request.GET.get('page')
-    registers = paginator.get_page(page_number)
-    return render(
-        request,
-        'supplies/nova_poshta/nova_poshta_registers.html',
-        {
-            'title': 'Реєстри Нової Пошти',
-            'title_icon': 'bi-truck',
-            'subtitle': 'Штрихкоди та PDF реєстрів відправлень; номери замовлень у кожному реєстрі.',
-            'registers': registers,
-        },
-    )
+    """Реєстри НП. Пошук — за номером реєстру, накладної або за замовленням."""
+    query = request.GET.get('q', '').strip()
+    registers = RegisterNPInfo.objects.order_by('-id')
+    if query:
+        registers = registers.annotate(
+            orders_text=Func(F('for_orders'), Value(' '), function='array_to_string', output_field=TextField()),
+            documents_text=Func(F('documentsId'), Value(' '), function='array_to_string', output_field=TextField()),
+        )
+        for word in query.split():
+            registers = registers.filter(
+                Q(barcode_string__icontains=word) | Q(date__icontains=word)
+                | Q(orders_text__icontains=word) | Q(documents_text__icontains=word))
+    page = Paginator(registers, 12).get_page(request.GET.get('page'))
+    for register in page:
+        # «№19933 - Клініка, Місто» -> номер замовлення й назва
+        register.lines = []
+        for text in register.for_orders or []:
+            match = re.match(r'№(\d+)\s*-\s*(.*)', text, re.S)
+            register.lines.append((int(match[1]), match[2]) if match else (None, text))
+    numbers = [number for register in page for number, _ in register.lines if number]
+    return render(request, 'supplies/nova_poshta/nova_poshta_registers.html', {
+        'title': 'Реєстри Нової Пошти',
+        'registers': page,
+        'query': query,
+        'existing_orders': set(Order.objects.filter(pk__in=numbers).values_list('pk', flat=True)),
+    })
 
 
-
-def get_register_for_orders(request):
-    cheked = False
-    if request.method == 'POST':
-        selected_orders = request.POST.getlist('register_print_buttons')
-        cheked = len(selected_orders) > 0
-    return render(request, 'partials/register_print_orders_chekbox_buttons.html', {'cheked': cheked})
-
-def get_print_xls_for_preorders(request):
-    cheked = False
-    if request.method == 'POST':
-        selected_orders = request.POST.getlist('xls_preorder_print_buttons')
-        cheked = len(selected_orders) > 0
-        print(selected_orders)
-        print(cheked)
-    return render(request, 'partials/preorders/xls_preorders_print_buttons.html', {'cheked': cheked})
+class WaybillError(Exception):
+    """Причина, з якої накладну не створено; текст показується у вікні."""
 
 
-def add_more_np_places_input_group(request):
-    print("add_more_np_places_input_group")
-    return render(request, 'partials/delivery/add_more_np_places_input_group.html', {})
-
-def minus_add_more_np_places_input_group(request):
-    return HttpResponse(status=200)
-
-
-def copy_np_places_input_group(request):
-    width = request.POST.get('width')
-    length = request.POST.get('length')
-    height = request.POST.get('height')
-    weight = request.POST.get('weight')
-    data = { 'width': width, 'length': length, 'height': height, 'weight': weight }
-    return render(request, 'partials/delivery/add_more_np_places_input_group.html', data)
+def _limit_recipient(form, place):
+    """Отримувач: лише адреси й контакти цієї організації, контакт — збережений у Новій Пошті."""
+    form.fields['worker_NP'].queryset = place.workers.filter(ref_NP__isnull=False, ref_counterparty_NP__gt='')
+    form.fields['address_NP'].queryset = place.delivery_places.all()
+    for name in ('worker_NP', 'address_NP'):
+        form.fields[name].required = True
+        form.fields[name].empty_label = 'Виберіть зі списку'
 
 
 def threading_create_np_document_async(request, data, order_id, redirect_url=False):
@@ -139,8 +137,7 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
     inputForm = CreateNPParselForm(data, instance=order)
     placeForm = ClientFormForParcel(data, instance=for_place)
     inputForm.fields['sender_np_place'].queryset = sender_places
-    placeForm.fields['worker_NP'].queryset = for_place.workers.all()
-    placeForm.fields['address_NP'].queryset = for_place.delivery_places.all()
+    _limit_recipient(placeForm, for_place)
 
     if inputForm.is_valid() and placeForm.is_valid():
         dateSend = inputForm.cleaned_data['dateDelivery'].strftime('%d.%m.%Y')
@@ -228,8 +225,12 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
             }
         }
 
-        data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-        
+        try:
+            data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params), timeout=40).json()
+        except (requests.RequestException, ValueError) as error:
+            logger.warning('NP InternetDocument.save: %s', type(error).__name__)
+            raise WaybillError('Нова Пошта не відповіла. Накладна могла створитися: перед повтором перевірте кабінет НП.')
+
         workr_postition = ''
         if recipient_worker.position:
             workr_postition = recipient_worker.position
@@ -237,7 +238,7 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
         worker_name = f'{recipient_worker}, {workr_postition}, телефон: {recipient_worker.telNumber}'
         address_name = f'{recipient_address.cityName}, {recipient_address.addressName}'
 
-        if data["success"] is True and data["data"][0] is not None:
+        if data.get("success") is True and data.get("data"):
             list = data["data"][0]
             ref = list["Ref"]
             cost = list["CostOnSite"]
@@ -252,7 +253,7 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
                                                     userCreated=user)
             detailInfo.save()
             user.np_last_choosed_delivery_place_id = sender_place.id
-            user.save()
+            user.save(update_fields=['np_last_choosed_delivery_place_id'])
             url_to_redirect = None
 
             if redirect_url:
@@ -263,214 +264,108 @@ def threading_create_np_document_async(request, data, order_id, redirect_url=Fal
             
             return url_to_redirect    
         else:
-            errorsString = '\n'.join(f'• {error}' for error in data["errors"])
-            if data['info']:
-                errorsString += f'\n Info: {data["info"]}'
-            if data['warnings']:
-                warningsString = '\n'.join(f'• {warning}' for warning in data["warnings"])
-                errorsString += f'\n Warnings: {warningsString}'
-            raise Exception(errorsString)
+            problems = [str(error) for key in ('errors', 'warnings', 'info') for error in data.get(key) or []]
+            raise WaybillError('\n'.join(problems) or 'Нова Пошта не створила накладну.')
 
-    errors = {}
-    if not inputForm.is_valid():
-        errors['inputForm'] = inputForm.errors
-    if not placeForm.is_valid():
-        errors['placeForm'] = placeForm.errors
-    message_parts = []
-    for form_name, form_errors in errors.items():
-        for field, field_errors in form_errors.items():
-            message_parts.append(f'{field}: {", ".join(field_errors)}')
-    raise Exception('Помилка валідації форми: ' + '; '.join(message_parts))
+    problems = [
+        f'{form.fields[field].label}: {" ".join(errors)}' if field in form.fields else ' '.join(errors)
+        for form in (inputForm, placeForm) for field, errors in form.errors.items()]
+    raise WaybillError('\n'.join(problems))
 
 
+@team_only
+@translation.override('uk')
 def create_np_document_for_order(request, order_id):
-    print("create_np_document_for_order start")
-    order = Order.objects.get(id=order_id)
-    user = request.user
-    for_place = order.place
-    deliveryInfo = for_place.address_NP
-    deliveryType = deliveryInfo.deliveryType
-    sender_places = SenderNPPlaceInfo.objects.filter(for_user=request.user)
-    title = f'Cформувати інтернет-документ для:\n- Замовлення №{order.id} \n- {for_place.name}, {for_place.city_ref.name}'
-    inputForm = CreateNPParselForm(instance=order)
-    placeForm = ClientFormForParcel(instance=for_place)
-
-    inputForm.fields['sender_np_place'].queryset = sender_places
-    placeForm.fields['worker_NP'].queryset = for_place.workers
-    placeForm.fields['address_NP'].queryset = for_place.delivery_places
-
-    try:
-       sendplace = sender_places.get(id=user.np_last_choosed_delivery_place_id)
-    except:
-       sendplace = None
-    inputForm.fields['sender_np_place'].initial = sendplace
-    placeForm.fields['worker_NP'].initial = for_place.worker_NP
-    placeForm.fields['address_NP'].initial = for_place.address_NP
-
+    order = get_object_or_404(Order.objects.select_related('place__address_NP', 'place__worker_NP'), id=order_id)
+    place = order.place
     if request.method == 'POST':
-        inputForm = CreateNPParselForm(request.POST, instance=order)
-        placeForm = ClientFormForParcel(request.POST, instance=for_place)
-        if inputForm.is_valid() and placeForm.is_valid():
-            # Start the async process in a thread
-            redirect_url = False
-            if 'save_and_print' in request.POST:
-                redirect_url = True
-            try:
-                url_to_redirect = threading_create_np_document_async(request, request.POST, order_id, redirect_url)
-            except Exception as e:
-                return JsonResponse({'status': 'error', 'message': str(e)})
-            return JsonResponse({
-                    "status": "success",
-                    "message": "Накладна успішно створена",
-                    "order_id": order_id,
-                    "url_to_redirect": url_to_redirect
-                })
-        else:
-            return JsonResponse({'status': 'error', 'message': "Помилка валідації форми"})
+        if place.address_NP is None:
+            return JsonResponse({'status': 'error', 'message': 'У клієнта не вибрано адресу доставки.'})
+        try:
+            url_to_redirect = threading_create_np_document_async(
+                request, request.POST, order_id, 'save_and_print' in request.POST)
+        except WaybillError as error:
+            return JsonResponse({'status': 'error', 'message': str(error)})
+        except Exception:
+            logger.exception('waybill for order %s', order_id)
+            return JsonResponse({'status': 'error', 'message': (
+                'Сталася помилка. Накладна могла створитися: перед повтором перевірте кабінет НП.')})
+        return JsonResponse({'status': 'success', 'order_id': order_id, 'url_to_redirect': url_to_redirect})
 
-    # For GET requests, just render the form
+    sender_places = SenderNPPlaceInfo.objects.filter(for_user=request.user)
+    input_form = CreateNPParselForm(instance=order)
+    input_form.fields['sender_np_place'].queryset = sender_places
+    input_form.fields['sender_np_place'].initial = sender_places.filter(
+        id=request.user.np_last_choosed_delivery_place_id).first()
+    place_form = ClientFormForParcel(instance=place)
+    _limit_recipient(place_form, place)
     return render(request, 'supplies/nova_poshta/create_new_np_order_doc.html', {
-        'inputForm': inputForm,
-        'placeForm': placeForm,
-        'order': order,
-        'title': title
+        'inputForm': input_form, 'placeForm': place_form, 'order': order,
+        'has_sender': sender_places.exists() and request.user.np_contact_sender_ref,
+        'waybills': order.waybills(),
     })
 
 
+@login_required(login_url='login')
+@allowed_users(allowed_roles=['admin'])
+@require_POST
 def address_getCities(request):
-
-    getListOfCitiesParams = {
-        "apiKey": settings.NOVA_POSHTA_API_KEY,
-        "modelName": "Address",
-        "calledMethod": "getCities",
-        "methodProperties": {
-            "Page" : "0"
-        }
-    }
-
-    npCities = NPCity.objects.all()
-    npCities.delete()
-
-    
-    cityData = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(getListOfCitiesParams)).json()
-    cityDataCount = cityData["data"]
-    cities = []
-    for city in cityDataCount:
-        cityName = city["Description"]
-        ref = city["Ref"]
-        area = city["Area"]
-        settlementType = city["SettlementType"]
-        cityID = city["CityID"]
-        settlementTypeDescription = city["SettlementTypeDescription"]
-        areaDescription = city["AreaDescription"]
-        newCity = NPCity(name=cityName, ref=ref, area=area, settlementType=settlementType, cityID=cityID, settlementTypeDescription=settlementTypeDescription, areaDescription=areaDescription)
-        newCity.save()
-    description = f'Міста Нової пошти були оновлені. Всього записів: {NPCity.objects.count()}'
-
-    return render(request, "partials/any_response.html", {'description': description})
+    count, error = refresh_cities()
+    if error:
+        messages.error(request, f'{error} Довідник міст залишився без змін.')
+    else:
+        messages.success(request, f'Довідник міст оновлено: {count}.')
+    return redirect('add_np_sender_place')
 
 
+@login_required(login_url='login')
+@require_POST
 def search_city(request):
-    search_text = request.POST.get('search')
-    results = None
-    if search_text != "":
-        results = NPCity.objects.filter(name__istartswith=search_text.capitalize())
-    context = {"results": results}
-    return render(request, 'partials/search/search-city-results.html', context)
-
-def search_street(request):
-
-    search_text = request.POST.get('search')
-    cityRef = request.POST.get('np-cityref')
-    params = {
-           "apiKey": settings.NOVA_POSHTA_API_KEY,
-           "modelName": "Address",
-           "calledMethod": "getStreet",
-           "methodProperties": {
-               "CityRef" : cityRef,
-               "FindByString" : search_text.capitalize(),
-               "Page" : "1",
-               "Limit" : "25"
-                  }
-                }
-
-    data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-    context = {"results": data["data"]}
-
-    print(cityRef)
-
-    return render(request, 'partials/search/search-streets-results.html', context)
+    text = request.POST.get('search', '').strip()
+    found = NPCity.objects.filter(name__istartswith=text).order_by('name', 'areaDescription') if len(text) > 1 else NPCity.objects.none()
+    cities = list(found[:51])
+    # точна назва — першою: «Київ» раніше за «Київець»
+    cities.sort(key=lambda city: city.name.lower() != text.lower())
+    return render(request, 'partials/search/np_city_results.html', {
+        'cities': cities[:50], 'more': len(cities) > 50, 'text': text, 'short': len(text) < 2})
 
 
-def search_warehouse(request):
-    search_text = request.POST.get('search')
-    cityRef = request.POST.get('np-cityref')
-
-    params = {
-        "apiKey": settings.NOVA_POSHTA_API_KEY,
-        "modelName": "Address",
-        "calledMethod": "getWarehouses",
-        "methodProperties": {
-            "CityRef": cityRef,
-            "Page": "1",
-            "Limit": "25",
-            "Language": "UA",
-            # "WarehouseId": search_text.capitalize(),
-            "FindByString": search_text.capitalize()
-        }
-    }
-    data = requests.get(settings.NOVA_POSHTA_API_URL, data=json.dumps(params)).json()
-    print("WAREHOUSES")
-    print(data['data'])
-    context = {"results": data["data"]}
-    return render(request, 'partials/search/search-streets-results.html', context)
+@login_required(login_url='login')
+@require_POST
+def search_np_address(request):
+    """Відділення або вулиці вибраного міста."""
+    text = request.POST.get('search', '').strip()
+    doors = request.POST.get('recipientType') == 'Doors'
+    city_ref = request.POST.get('np-cityref')
+    rows, error = [], ''
+    short = doors and len(text) < 2
+    if city_ref and not short:
+        rows, error = search_addresses(city_ref, 'Doors' if doors else 'Warehouse', text)
+    return render(request, 'partials/search/np_address_results.html', {
+        'rows': rows, 'error': error, 'text': text, 'short': short, 'doors': doors, 'more': len(rows) >= SEARCH_LIMIT})
 
 
-def choosed_city(request):
-    cityName = request.POST.get('cityName')
-    cityRef = request.POST.get('cityRef')
-    cityType = request.POST.get('cityType')
-    recipientType = request.POST.get('recipientType')
-    if recipientType == 'Warehouse':
-        renderPage = 'partials/search/choosed-city-and-warehouse.html'
-    else:
-        renderPage = 'partials/search/choosed-city.html'
+@login_required(login_url='login')
+@require_POST
+def np_address_step(request):
+    """Крок вибору: місто → відділення/вулиця → підтвердження. Зміна типу скидає вибрану адресу, але не місто."""
+    step = request.POST.get('step')
+    city = None if step == 'city' else find_city(request.POST.get('cityRef') or request.POST.get('np-cityref'))
+    address = None
+    if city and request.POST.get('streetRef'):
+        address = {'ref': request.POST['streetRef'], 'name': request.POST.get('streetName', '').strip()}
+    return render(request, 'partials/search/np_address_step.html', {
+        'city': city, 'address': address, 'doors': request.POST.get('recipientType') == 'Doors',
+        'focus': request.headers.get('HX-Trigger-Name') != 'recipientType',
+    })
 
-    return render(request, renderPage, {'cityName': cityName, 'cityRef': cityRef, 'cityType': cityType})
 
-
-def choosed_street(request):
-    streetName = request.POST.get('streetName')
-    streetType = request.POST.get('streetType')
-    streetRef = request.POST.get('streetRef')
-
-    recipientType = request.POST.get('recipientType')
-
-    print("--------------------------------------")
-    print(streetName)
-    print(streetType)
-    print(streetRef)
-    print(recipientType)
-    print("--------------------------------------")
-    if recipientType == 'Warehouse':
-        ifStreet = False
-    else:
-        ifStreet = True
-    return render(request, 'partials/search/choosed-street.html', {'streetName': streetName, 'streetType': streetType, 'streetRef': streetRef, 'street': ifStreet})
-
-def radioAddClientTONP(request):
-
-    isCheked = request.POST.get('checkIfAddToNP')
-    isShow = isCheked
-    orgRefExistJson = request.POST.get('orgRefExist')
-    orgExist = bool(orgRefExistJson == 'True')
-
-    return render(request, 'partials/common/radioButtonsWorkerTypeGroup.html', {'cheked': isShow, 'orgRefExist': orgExist})
-
+@team_only
 def delete_my_np_sender_place(request):
     del_sender_place_id = request.POST.get('del_sender_place_id')
-    sup_info = SenderNPPlaceInfo.objects.get(id=del_sender_place_id)
-    sup_info.delete()
+    if not str(del_sender_place_id or '').isdecimal():
+        return HttpResponse(status=400)
+    SenderNPPlaceInfo.objects.filter(id=del_sender_place_id).delete()
     return HttpResponse(status=200)
 
 def fetch_np_status(documents: List[Dict]) -> Dict:
@@ -490,79 +385,58 @@ def fetch_np_status(documents: List[Dict]) -> Dict:
     }
 
     try:
-        response = requests.post(settings.NOVA_POSHTA_API_URL, json=params)
+        response = requests.post(settings.NOVA_POSHTA_API_URL, json=params, timeout=20)
         return response.json()
     except Exception as e:
         logger.error(f"Error fetching NP status: {str(e)}")
         return {"data": []}
 
 
+def _np_date(value, source_format):
+    """Дата з відповіді НП у вигляді дд.мм.рррр гг:хв; порожня або незрозуміла — ''."""
+    try:
+        return datetime.datetime.strptime(value or '', source_format).strftime('%d.%m.%Y %H:%M')
+    except (TypeError, ValueError):
+        return ''
+
+
 def _apply_np_tracking_row(obj: Dict, order: Order, user_who_created_document) -> None:
     """Один рядок відповіді getStatusDocuments → оновлення StatusNPParselFromDoucmentID."""
-    number = obj["Number"]
-
-    scheduledDeliveryDate = obj.get("ScheduledDeliveryDate", "")
-    if scheduledDeliveryDate:
-        scheduledDeliveryDate = datetime.datetime.strptime(scheduledDeliveryDate, '%d-%m-%Y %H:%M:%S').strftime('%d.%m.%Y %H:%M')
-
-    dateCreated = datetime.datetime.strptime(obj["DateCreated"], '%d-%m-%Y %H:%M:%S').strftime('%d.%m.%Y %H:%M')
-
-    dateScan = obj.get("DateScan", "")
-    if dateScan:
-        dateScan = datetime.datetime.strptime(dateScan, '%H:%M %d.%m.%Y').strftime('%d.%m.%Y %H:%M')
-
-    actualDeliveryDate = obj.get("ActualDeliveryDate", "")
-    if actualDeliveryDate:
-        actualDeliveryDate = datetime.datetime.strptime(actualDeliveryDate, '%Y-%m-%d %H:%M:%S').strftime('%d.%m.%Y %H:%M')
-
-    recipientDateTime = obj.get("RecipientDateTime", "")
-    if recipientDateTime:
-        recipientDateTime = datetime.datetime.strptime(recipientDateTime, '%d.%m.%Y %H:%M:%S').strftime('%d.%m.%Y %H:%M')
+    number = str(obj["Number"])
+    sender = obj.get("WarehouseSender") or ''
+    if user_who_created_document:
+        sender = f'{user_who_created_document.first_name}, {user_who_created_document.last_name}, {sender}'
 
     status_data = {
         "status_code": obj["StatusCode"],
         "status_desc": obj["Status"],
-        "docNumber": number,
-        "for_order_id": order.id,
-        "counterpartyRecipientDescription": obj["CounterpartyRecipientDescription"],
-        "documentWeight": obj["DocumentWeight"],
-        "factualWeight": obj["FactualWeight"],
-        "payerType": obj["PayerType"],
-        "seatsAmount": obj["SeatsAmount"],
-        "phoneRecipient": obj["PhoneRecipient"],
-        "scheduledDeliveryDate": scheduledDeliveryDate,
-        "documentCost": obj["DocumentCost"],
-        "paymentMethod": obj["PaymentMethod"],
-        "warehouseSender": f'{user_who_created_document.first_name}, {user_who_created_document.last_name}, {obj["WarehouseSender"]}',
-        "dateCreated": dateCreated,
-        "dateScan": dateScan,
-        "actualDeliveryDate": actualDeliveryDate,
-        "recipientDateTime": recipientDateTime,
-        "recipientAddress": obj["RecipientAddress"],
-        "recipientFullNameEW": obj["RecipientFullNameEW"],
-        "cargoDescriptionString": obj["CargoDescriptionString"],
-        "announcedPrice": obj["AnnouncedPrice"]
+        "counterpartyRecipientDescription": obj.get("CounterpartyRecipientDescription"),
+        "documentWeight": obj.get("DocumentWeight"),
+        "factualWeight": obj.get("FactualWeight"),
+        "payerType": obj.get("PayerType"),
+        "seatsAmount": obj.get("SeatsAmount"),
+        "phoneRecipient": obj.get("PhoneRecipient"),
+        "scheduledDeliveryDate": _np_date(obj.get("ScheduledDeliveryDate"), '%d-%m-%Y %H:%M:%S'),
+        "documentCost": obj.get("DocumentCost"),
+        "paymentMethod": obj.get("PaymentMethod"),
+        "warehouseSender": sender,
+        "dateCreated": _np_date(obj.get("DateCreated"), '%d-%m-%Y %H:%M:%S'),
+        "dateScan": _np_date(obj.get("DateScan"), '%H:%M %d.%m.%Y'),
+        "actualDeliveryDate": _np_date(obj.get("ActualDeliveryDate"), '%Y-%m-%d %H:%M:%S'),
+        "recipientDateTime": _np_date(obj.get("RecipientDateTime"), '%d.%m.%Y %H:%M:%S'),
+        "recipientAddress": obj.get("RecipientAddress"),
+        "recipientFullNameEW": obj.get("RecipientFullNameEW"),
+        "cargoDescriptionString": obj.get("CargoDescriptionString"),
+        "announcedPrice": obj.get("AnnouncedPrice"),
     }
-
-    try:
+    with transaction.atomic():
+        # блокування накладної: одночасні оновлення не створять двох статусів,
+        # а запізніла відповідь не поверне статус уже видаленої накладної
+        if not NPDeliveryCreatedDetailInfo.objects.select_for_update().filter(
+                document_id=number, for_order_id=order.id).first():
+            return
         StatusNPParselFromDoucmentID.objects.update_or_create(
-            docNumber=number,
-            for_order_id=order.id,
-            defaults=status_data
-        )
-    except Exception as e:
-        logger.error(f"Error updating status parcel model for order {order.id}, doc {number}: {str(e)}")
-
-
-def process_status_data(data: Dict, order: Order, userCreatedList: Dict) -> None:
-    """Process status data and update database"""
-    if not data.get("data"):
-        return
-
-    for obj in data["data"]:
-        number = obj["Number"]
-        user_who_created_document = userCreatedList[number]
-        _apply_np_tracking_row(obj, order, user_who_created_document)
+            docNumber=number, for_order_id=order.id, defaults=status_data)
 
 
 def process_status_data_multi(
@@ -571,84 +445,59 @@ def process_status_data_multi(
     user_created_by_document_key: Dict[str, Any],
 ) -> None:
     """
-    Те саме, що process_status_data, але для відповіді, де накладні з різних замовлень.
-    Ключі мап — ``str(DocumentNumber)``.
+    Відповідь НП → статуси в БД. Накладні можуть бути з різних замовлень; ключі мап — номер накладної.
+    Помилка в одній накладній не заважає решті.
     """
-    if not data.get("data"):
-        return
-
-    for obj in data["data"]:
-        number = obj["Number"]
-        sk = str(number)
-        order = order_by_document_key.get(sk) or order_by_document_key.get(number)
-        if order is None:
-            logger.warning("NP batch: немає прив’язки замовлення для накладної %s", number)
-            continue
-        user_who = user_created_by_document_key.get(sk) or user_created_by_document_key.get(number)
-        if user_who is None:
-            logger.warning("NP batch: немає userCreated для накладної %s", number)
-            continue
-        _apply_np_tracking_row(obj, order, user_who)
+    for obj in data.get("data") or []:
+        try:
+            number = str(obj["Number"])
+            order = order_by_document_key.get(number)
+            if order is None:
+                logger.warning("NP batch: немає прив’язки замовлення для накладної %s", number)
+                continue
+            _apply_np_tracking_row(obj, order, user_created_by_document_key.get(number))
+        except Exception:
+            logger.exception("NP tracking: не вдалося обробити рядок відповіді")
 
 
 NP_GET_STATUS_DOCUMENTS_CHUNK_SIZE = 100
 
 
-def _np_tracking_refresh_cache_key(order_id: int) -> str:
-    return f'np_order_tracking_refresh:{order_id}'
+def _np_tracking_refresh_cache_key(order: Order) -> str:
+    # Остання накладна — частина ключа: після створення нової пауза не діє і її статус видно одразу
+    # (кеш у кожного процесу свій, тому просто стерти ключ не можна).
+    last_id = order.npdeliverycreateddetailinfo_set.order_by('-id').values_list('id', flat=True).first()
+    return f'np_order_tracking_refresh:{order.id}:{last_id}'
 
 
-def np_tracking_refresh_on_cooldown(order_id: int) -> bool:
+def np_tracking_refresh_on_cooldown(order: Order) -> bool:
     """True, якщо для замовлення нещодавно вже був запит до API НП (lazy HTMX)."""
-    return cache.get(_np_tracking_refresh_cache_key(order_id)) is not None
+    return cache.get(_np_tracking_refresh_cache_key(order)) is not None
 
 
-def mark_np_tracking_refreshed(order_id: int) -> None:
+def mark_np_tracking_refreshed(order: Order) -> None:
     timeout = getattr(settings, 'NP_ORDER_TRACKING_REFRESH_COOLDOWN_SECONDS', 600)
-    cache.set(_np_tracking_refresh_cache_key(order_id), 1, timeout=timeout)
-
-
-def order_needs_np_tracking_api_refresh(order: Order) -> bool:
-    """False, якщо вже «фінальний» статус — повторний запит до API не робимо."""
-    has_status, status_code = get_order_status(order)
-    if has_status and status_code in (2, 9):
-        return False
-    return True
+    cache.set(_np_tracking_refresh_cache_key(order), 1, timeout=timeout)
 
 
 def _collect_documents_for_orders_batch(
     orders: List[Order],
 ) -> Tuple[List[Dict], Dict[str, Order], Dict[str, Any]]:
     """
-    Зібрати унікальні DocumentNumber + мапи для батч-оновлення.
+    Накладні замовлень, статус яких ще може змінитися, + мапи «номер → замовлення / автор».
     Дубль номера накладної (різні замовлення) — береться перше входження.
     """
     documents_out: List[Dict] = []
     order_by_doc: Dict[str, Order] = {}
     user_by_doc: Dict[str, Any] = {}
-    seen: set[str] = set()
-
     for order in orders:
-        if not order_needs_np_tracking_api_refresh(order):
-            continue
-        documents, user_created_list = get_order_documents(order)
-        if not documents:
-            continue
-        for doc in documents:
-            raw_num = doc.get('DocumentNumber')
-            if raw_num is None:
+        for document in order.waybills():
+            number = document.document_id
+            if document.status_code in FINAL_STATUS_CODES or number in order_by_doc:
                 continue
-            sk = str(raw_num)
-            if sk in seen:
-                continue
-            seen.add(sk)
-            documents_out.append(doc)
-            order_by_doc[sk] = order
-            user_who = user_created_list.get(raw_num)
-            if user_who is None:
-                user_who = user_created_list.get(sk)
-            user_by_doc[sk] = user_who
-
+            documents_out.append(tracking_query(document))
+            order_by_doc[number] = order
+            user_by_doc[number] = document.userCreated
     return documents_out, order_by_doc, user_by_doc
 
 
@@ -667,31 +516,16 @@ def refresh_np_tracking_for_orders_batch(orders: Iterable[Order]) -> None:
         payload = fetch_np_status(chunk)
         process_status_data_multi(payload, order_by_doc, user_by_doc)
 
-def get_order_status(order: Order) -> Tuple[bool, int]:
-    """Get order status"""
-    if order.statusnpparselfromdoucmentid_set.exists():
-        statusCode = int(order.statusnpparselfromdoucmentid_set.first().status_code)
-        return True, statusCode
-    return False, 0
+def np_tracking_finished(order: Order) -> bool:
+    """True, якщо статуси всіх накладних замовлення остаточні й оновлювати більше нічого."""
+    waybills = order.waybills()
+    return bool(waybills) and all(document.status_code in FINAL_STATUS_CODES for document in waybills)
 
-def get_order_documents(order: Order) -> Tuple[List[Dict], Dict]:
-    """Get order documents"""
-    documentsIdList = order.npdeliverycreateddetailinfo_set.all()
-    documents = []
-    userCreatedList = {}
-    
-    for docu in documentsIdList:
-        documents.append({
-            'DocumentNumber': docu.document_id,
-            'Phone': docu.userCreated.mobNumber
-        })
-        userCreatedList[docu.document_id] = docu.userCreated
-    
-    return documents, userCreatedList
 
 def get_parsels_status_data(order: Order) -> QuerySet:
-    """Get parsels status data"""
-    return order.statusnpparselfromdoucmentid_set.all()
+    """Статуси накладних замовлення в порядку їх появи."""
+    return order.statusnpparselfromdoucmentid_set.order_by('id')
+
 
 def get_np_delivery_details(
     order: Order,
@@ -701,30 +535,77 @@ def get_np_delivery_details(
     """
     Оновити статуси НП у БД (за потреби) і повернути збережені рядки.
 
+    Запитуємо всі накладні, крім тих, чий статус уже остаточний.
     ``respect_refresh_cooldown=True`` — для lazy HTMX: не викликати API НП частіше
     ніж ``NP_ORDER_TRACKING_REFRESH_COOLDOWN_SECONDS`` (за замовчуванням 10 хв)
     на одне замовлення, незалежно від користувача.
     """
-    has_status, status_code = get_order_status(order)
-    noMoreUpdate = False
-
-    if has_status:
-        noMoreUpdate = status_code == 2 or status_code == 9
-
-    should_call_api = not noMoreUpdate
-    if should_call_api and respect_refresh_cooldown and np_tracking_refresh_on_cooldown(order.id):
-        should_call_api = False
+    if respect_refresh_cooldown and np_tracking_refresh_on_cooldown(order):
         logger.debug('NP tracking API skipped (cooldown) for order %s', order.id)
-
-    if should_call_api:
-        documents, userCreatedList = get_order_documents(order)
-        data = fetch_np_status(documents)
-        process_status_data(data, order, userCreatedList)
+    else:
         if respect_refresh_cooldown:
-            mark_np_tracking_refreshed(order.id)
+            mark_np_tracking_refreshed(order)
+        refresh_np_tracking_for_orders_batch([order])
+    return get_parsels_status_data(order), np_tracking_finished(order)
 
-    parsels_status_data = get_parsels_status_data(order)
-    return parsels_status_data, noMoreUpdate
+# Код 1 — посилку ще не передали НП: її можуть забрати й після закриття замовлення,
+# тому автоматично видаляємо таку накладну лише через кілька днів після створення.
+NP_UNSENT_DOCUMENT_DELETE_AFTER = datetime.timedelta(days=3)
+
+
+def _is_unsent_np_document_expired(parcel: StatusNPParselFromDoucmentID) -> bool:
+    """Чи минула затримка від створення накладної. Якщо дата невідома — ні (не видаляємо)."""
+    try:
+        created = datetime.datetime.strptime(parcel.dateCreated or '', '%d.%m.%Y %H:%M')
+    except ValueError:
+        logger.warning("NP document %s: unknown creation date %r", parcel.docNumber, parcel.dateCreated)
+        return False
+    now = timezone.localtime().replace(tzinfo=None)
+    return now - created >= NP_UNSENT_DOCUMENT_DELETE_AFTER
+
+
+def delete_np_documents_of_closed_order(order: Order) -> int:
+    """
+    Видалити накладні закритого замовлення зі статусами ``NP_DELETABLE_STATUS_CODES``.
+
+    Рішення приймаємо лише за щойно отриманою відповіддю НП: якщо API не відповів або не
+    повернув накладну, її не чіпаємо. Для коду 1 діє затримка
+    ``NP_UNSENT_DOCUMENT_DELETE_AFTER``. Повертає кількість видалених накладних.
+    """
+    documents = [document for document in order.waybills() if document.status_code not in FINAL_STATUS_CODES]
+    if not documents:
+        return 0
+    data = fetch_np_status([tracking_query(document) for document in documents])
+    process_status_data_multi(
+        data, {document.document_id: order for document in documents},
+        {document.document_id: document.userCreated for document in documents})
+    fresh_codes = {str(obj["Number"]): str(obj["StatusCode"]) for obj in data.get("data") or []}
+
+    deleted = 0
+    for document in order.waybills():
+        code = fresh_codes.get(document.document_id)
+        if code not in NP_DELETABLE_STATUS_CODES or document.tracking is None:
+            continue
+        if code == '1' and not _is_unsent_np_document_expired(document.tracking):
+            logger.info(
+                "NP document %s for closed order %s kept: not sent yet, created %s",
+                document.document_id, order.id, document.tracking.dateCreated,
+            )
+            continue
+        error = delete_waybill(document)
+        if error:
+            logger.error(
+                "Failed to delete NP document %s for closed order %s (status code %s): %s",
+                document.document_id, order.id, code, error,
+            )
+            continue
+        deleted += 1
+        logger.info(
+            "Deleted NP document %s for closed order %s (status code %s)",
+            document.document_id, order.id, code,
+        )
+    return deleted
+
 
 def complete_all_orders_with_np_status_code():
     """Process orders sequentially"""
@@ -745,10 +626,10 @@ def complete_all_orders_with_np_status_code():
     
     try:
         # Незавершені з NP-накладною, або завершені зі скасованою накладною (status_code=2)
+        # чи з накладною, яку треба видалити (NP_DELETABLE_STATUS_CODES)
         orders = Order.objects.filter(
-            statusnpparselfromdoucmentid__isnull=False,
-        ).filter(
-            Q(isComplete=False) | Q(statusnpparselfromdoucmentid__status_code='2'),
+            Q(isComplete=False, npdeliverycreateddetailinfo__isnull=False)
+            | Q(statusnpparselfromdoucmentid__status_code__in=('2', *NP_DELETABLE_STATUS_CODES)),
         ).distinct()
         logger.info(f"Found {orders.count()} orders to process")
         
@@ -761,55 +642,33 @@ def complete_all_orders_with_np_status_code():
                 logger.info(f"Processing order ID: {order.id}")
                 get_np_delivery_details(order)
                 
-                delivery_info = order.npdeliverycreateddetailinfo_set.first()
-                user_sent = delivery_info.userCreated if delivery_info else None
-                
-                # Get the status code for this order
-                status_parcel = order.statusnpparselfromdoucmentid_set.first()
-                status_code = status_parcel.status_code if status_parcel else "No status"
-                
-                # Log detailed order information
-                logger.info(f"Order {order.id} details:")
-                logger.info(f"  - User sent: {user_sent}")
-                logger.info(f"  - Status code: {status_code}")
-                logger.info(f"  - Order info: {order}")
-                
-                # Add order details to the list for the final log
+                for document in order.waybills():
+                    if document.status_code == '2':   # видалена в НП
+                        error = delete_waybill(document)
+                        logger.info("Order %s: NP document %s (status code 2): %s",
+                                    order.id, document.document_id, error or 'deleted')
+
+                waybills = order.waybills()
+                user_sent = waybills[0].userCreated if waybills else None
+                codes = [document.status_code for document in waybills]
+                logger.info(f"Order {order.id}: user sent: {user_sent}, status codes: {codes}, info: {order}")
                 order_details_list.append({
                     "order_id": order.id,
                     "user_sent": str(user_sent),
-                    "status_code": status_code,
+                    "status_code": ', '.join(code or '—' for code in codes) or "No status",
                     "order_info": str(order)
                 })
-                if status_parcel and status_code != "No status":
-                    code_int = int(status_code)
-                    if code_int == 2:
-                        try:
-                            delete_np_parsel_document(status_parcel)
-                            logger.info(
-                                "Deleted NP document for order %s (status code 2), parcel id %s",
-                                order.id,
-                                status_parcel.pk,
-                            )
-                        except Exception as e:
-                            logger.error(
-                                "Failed to delete NP document for order %s (status code 2): %s",
-                                order.id,
-                                e,
-                            )
-                    elif code_int > 3:
-                        update_order_status_core(order.id, user_sent)
-                        logger.info(f"Successfully updated status for order {order.id}")
-                    else:
-                        logger.info(
-                            "No action for order %s: status code is %s (not 2 and not > 3)",
-                            order.id,
-                            status_code,
-                        )
+
+                if order.isComplete:
+                    deleted_count = delete_np_documents_of_closed_order(order)
+                    logger.info(f"Closed order {order.id}: deleted {deleted_count} NP document(s)")
+                elif codes and all(code.isdigit() and int(code) > 3 for code in codes):
+                    update_order_status_core(order.id, user_sent)
+                    logger.info(f"Successfully updated status for order {order.id}")
                 else:
-                    logger.info(f"No status code for order {order.id}")
-                
-                
+                    # закриваємо, лише коли НП прийняла всі накладні замовлення
+                    logger.info("No action for order %s: not all documents are handed over", order.id)
+
                 # Add a small delay between orders to prevent overwhelming the database
                 time.sleep(0.5)
                 
@@ -845,18 +704,15 @@ def complete_all_orders_with_np_status_code():
         if settings.DEBUG and 'handler' in locals():
             logger.removeHandler(handler)
 
+@client_sees_only_own(Order, 'order_id')
 def np_delivery_detail_info_for_order(request, order_id):
     """
     View function to handle NP delivery detail info requests
     """
     order = Order.objects.get(id=order_id)
-    parsels_status_data, noMoreUpdate = get_np_delivery_details(
-        order,
-        respect_refresh_cooldown=True,
-    )
-    
+    get_np_delivery_details(order, respect_refresh_cooldown=True)
     response = render(request, 'partials/delivery/np_delivery_info_in_list_of_orders.html',
-                     {'parsels_status_data': parsels_status_data})
+                     {'waybills': order.waybills()})
     trigger_client_event(response, f'np_create_ID_button_subscribe{order_id}', {})
     
     return response
@@ -902,16 +758,7 @@ def orders_np_uncompleted_modal_body(request):
 
     rows = []
     for order in orders_list:
-        parsels_status_data = get_parsels_status_data(order)
-        has_status, status_code = get_order_status(order)
-        no_more_update = bool(has_status and status_code in (2, 9))
-        rows.append(
-            {
-                'order': order,
-                'parsels': parsels_status_data,
-                'no_more_update': no_more_update,
-            }
-        )
+        rows.append({'order': order, 'waybills': order.waybills()})
 
     refresh_pending = not do_refresh
 
@@ -925,21 +772,17 @@ def orders_np_uncompleted_modal_body(request):
     )
 
 
+@client_sees_only_own(Order, 'order_id')
 def np_create_ID_button_subscribe(request, order_id):
-    print("np_create_ID_button_subscribe")
     order = _order_singleton_for_card(order_id)
     if order is None:
         return HttpResponse(status=404)
     return render(request, 'partials/delivery/np_create_ID_button.html', {'order': order})
 
 
+@client_sees_only_own(Order, 'order_id')
 def orderCellUpdateNPStatus(request, order_id):
     order = _order_singleton_for_card(order_id)
     if order is None:
         return HttpResponse(status=404)
-    # Check if user agent is mobile
-    if request.user_agent.is_mobile:
-        template = 'supplies_mobile/order_cell.html'
-    else:
-        template = 'partials/orders/order_preview_cel.html'
-    return render(request, template, {'order': order})
+    return render(request, 'partials/orders/order_preview_cel.html', {'order': order})

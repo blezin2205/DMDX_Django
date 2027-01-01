@@ -1,0 +1,36 @@
+{% load myapp_extras %}{% load orders_collection %}{% comment %}
+Дії над передзамовленням: підтвердити, згенерувати замовлення,
+видалити. Вибір для масових дій — _preorder_select.html.
+{% endcomment %}{% orders_next_url as next_url %}
+{% if not order.isClosed %}
+    {% if not order.isComplete %}
+        <button class="oc-iconbtn oc-iconbtn--success"
+                type="button"
+                title="Підтвердити передзамовлення №{{ order.id }}"
+                hx-target="#preorder_preview_cell{{ order.id }}"
+                hx-swap="outerHTML"
+                hx-post="{% url 'updatePreorderStatus' order.id %}">
+            <i class="bi bi-check2"></i>
+        </button>
+    {% else %}
+        {% if request.user|has_group:"admin" or request.user.is_staff %}
+            <a href="{% url 'preorderDetail-generate-order' order.id %}?next={{ next_url|urlencode }}"
+               class="oc-iconbtn oc-iconbtn--primary"
+               role="button"
+               title="Згенерувати замовлення">
+                <i class="bi bi-cart-plus-fill"></i>
+            </a>
+        {% endif %}
+    {% endif %}
+
+    {% if order.state_of_delivery == 'awaiting_from_customer' or order.state_of_delivery == 'accepted_by_customer' %}
+        <button class="oc-iconbtn oc-iconbtn--danger"
+                type="button"
+                title="Видалити передзамовлення №{{ order.id }}"
+                hx-delete="{% url 'delete-preorder' order.id %}"
+                hx-swap="none"
+                hx-confirm="Ви хочете видалити передзамовлення №{{ order.id }}?">
+            <i class="bi bi-trash"></i>
+        </button>
+    {% endif %}
+{% endif %}

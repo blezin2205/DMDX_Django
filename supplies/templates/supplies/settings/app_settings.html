@@ -1,101 +1,41 @@
 {% extends 'supplies/base/base.html' %}
 {% load static %}
-
 {% block title %}{{ title }}{% endblock %}
-
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/app-settings.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/extra-pages.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<div class="py-3 pb-4 app-settings-page">
-    {% if messages %}
-        {% for message in messages %}
-            <div class="alert {% if message.level_tag == 'success' %}alert-success{% elif message.level_tag == 'error' %}alert-danger{% elif message.level_tag == 'warning' %}alert-warning{% else %}alert-info{% endif %} alert-dismissible fade show rounded-3 mb-3" role="alert">
-                {{ message }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрити"></button>
-            </div>
-        {% endfor %}
-    {% endif %}
-
-    <div class="row justify-content-center">
-        <div class="col-12 col-lg-10 col-xl-8">
-            <div class="app-settings-stack">
-                <section class="app-settings-section" aria-labelledby="settings-notify-heading">
-                        <h2 id="settings-notify-heading" class="app-settings-section-header mb-0 h6">
-                            <i class="bi bi-sliders" aria-hidden="true"></i>
-                            Поведінка інтерфейсу
-                        </h2>
-                        <div class="app-settings-section-body">
-                            <div class="app-settings-row">
-                                <div class="d-flex flex-column flex-sm-row gap-3 justify-content-sm-between align-items-sm-center">
-                                    <div class="d-flex align-items-center gap-2 app-settings-row-label">
-                                        <span class="app-settings-icon-badge bg-warning bg-opacity-25 text-warning-emphasis">
-                                            <i class="bi bi-cart3"></i>
-                                        </span>
-                                        <span>Показувати корзини заброньованих товарів інших користувачів</span>
-                                    </div>
-                                    <div class="form-check form-switch align-self-start align-self-sm-center flex-shrink-0">
-                                        {{ form.enable_show_other_booked_cart }}
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="app-settings-row">
-                                <div class="d-flex flex-column flex-sm-row gap-3 justify-content-sm-between align-items-sm-center">
-                                    <div class="d-flex align-items-center gap-2 app-settings-row-label">
-                                        <span class="app-settings-icon-badge bg-primary bg-opacity-10 text-primary">
-                                            <i class="bi bi-send"></i>
-                                        </span>
-                                        <span>Не запитувати підтвердження перед відправкою замовлень</span>
-                                    </div>
-                                    <div class="form-check form-switch align-self-start align-self-sm-center flex-shrink-0">
-                                        {{ form.disable_order_confirmation_send_action }}
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="app-settings-row">
-                                <div class="d-flex flex-column flex-sm-row gap-3 justify-content-sm-between align-items-sm-center">
-                                    <div class="d-flex align-items-center gap-2 app-settings-row-label">
-                                        <span class="app-settings-icon-badge bg-warning bg-opacity-25 text-warning-emphasis">
-                                            <i class="bi bi-pencil"></i>
-                                        </span>
-                                        <span>Дозволити редагування передзамовлення в будь-якому статусі</span>
-                                    </div>
-                                    <div class="form-check form-switch align-self-start align-self-sm-center flex-shrink-0">
-                                        {{ form.enable_preorder_editing_awaiting_state }}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="app-settings-section" aria-labelledby="settings-np-heading">
-                        <h2 id="settings-np-heading" class="app-settings-section-header mb-0 h6">
-                            <i class="bi bi-truck" aria-hidden="true"></i>
-                            Нова Пошта
-                        </h2>
-                        <div class="app-settings-section-body">
-                            <div class="app-settings-row">
-                                <div class="d-flex flex-column flex-sm-row gap-2 justify-content-sm-between align-items-sm-center">
-                                    <span class="text-secondary small text-uppercase fw-semibold" style="letter-spacing: 0.03em;">Довідники та REF</span>
-                                    <a class="btn btn-sm btn-outline-primary rounded-pill" href="{% url 'np-info' %}">
-                                        <i class="bi bi-arrow-right-short"></i>Деталі
-                                    </a>
-                                </div>
-                            </div>
-                            <div class="app-settings-row">
-                                <div class="d-flex flex-column flex-sm-row gap-2 justify-content-sm-between align-items-sm-center">
-                                    <span>Відділення відправника</span>
-                                    <a class="btn btn-sm btn-outline-primary rounded-pill" href="{% url 'add_np_sender_place' %}">
-                                        <i class="bi bi-arrow-right-short"></i>Деталі
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-
+<div class="crm oc">
+<header class="crm-head"><h1>{{ title }}</h1></header>
+{% include 'partials/common/_page_messages.html' %}
+<div class="st">
+    <section class="crm-card st-card" aria-labelledby="st-ui" data-settings="{% url 'app_settings_toggle' %}">
+        <h2 id="st-ui">Робота із замовленнями <output></output></h2>
+        {% for field in form %}
+        <div class="st-row">
+            <label for="{{ field.id_for_label }}"><b>{{ field.label }}</b><small id="{{ field.id_for_label }}_help">{{ field.help_text }}</small></label>
+            <span class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="{{ field.id_for_label }}" name="{{ field.name }}" aria-describedby="{{ field.id_for_label }}_help" autocomplete="off"{% if field.value %} checked{% endif %}></span>
         </div>
-    </div>
+        {% endfor %}
+        <p class="go-error" role="alert" hidden></p>
+    </section>
+    <section class="crm-card st-card" aria-labelledby="st-np">
+        <h2 id="st-np">Відправник у Новій Пошті</h2>
+        <a class="st-row" href="{% url 'np-info' %}"><span><b>Контактна особа</b><small>Від чийого імені створюються ваші накладні.</small></span>
+            {% if request.user.np_contact_sender_ref %}<span class="oc-chip oc-chip--green">Вибрано</span>{% else %}<span class="oc-chip oc-chip--amber">Не вибрано</span>{% endif %}<i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+        <a class="st-row" href="{% url 'add_np_sender_place' %}"><span><b>Адреси відправника</b><small>Відділення й адреси, з яких ви відправляєте.</small></span>
+            {% if sender_places_count %}<span class="oc-chip">{{ sender_places_count }}</span>{% else %}<span class="oc-chip oc-chip--amber">Немає</span>{% endif %}<i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    </section>
+    <p class="ex-muted">Налаштування діють лише для вашого акаунта. Сповіщення про нові замовлення вмикаються в мобільному додатку.</p>
+</div>
 </div>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/extra-pages.js' %}"></script>{% endblock %}

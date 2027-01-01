@@ -1,0 +1,9 @@
+{% comment %}Компактна випадайка фільтра. Очікує field (поле форми з choices) і label; choices — необов'язково, свій порядок варіантів.{% endcomment %}
+<label class="crm-select{% if field.value %} is-set{% endif %}">
+    <span>{{ label }}</span>
+    <select name="{{ field.html_name }}">
+        {% for value, text in choices|default:field.field.choices %}
+            <option value="{{ value }}"{% if field.value and field.value|stringformat:"s" == value|stringformat:"s" %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+    </select>
+</label>

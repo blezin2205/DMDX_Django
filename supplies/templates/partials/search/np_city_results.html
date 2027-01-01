@@ -1,0 +1,4 @@
+{% if cities %}<div class="np-options">{% for city in cities %}<button type="button" hx-post="{% url 'np-address-step' %}" hx-vals='{"cityRef": "{{ city.ref|escapejs }}"}' hx-target="#np-address"><b>{{ city.name }}</b><small>{{ city.settlementTypeDescription|default:'' }}{% if city.areaDescription %}, {{ city.areaDescription }} обл.{% endif %}</small></button>{% endfor %}</div>
+{% if more %}<p class="np-hint">Показано перші 50. Уточніть назву.</p>{% endif %}
+{% elif short %}{% if text %}<p class="np-hint">Введіть щонайменше 2 літери.</p>{% endif %}
+{% else %}<p class="np-hint">Міста «{{ text }}» у довіднику немає.</p>{% endif %}

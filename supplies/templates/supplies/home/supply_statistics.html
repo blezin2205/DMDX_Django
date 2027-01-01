@@ -1,72 +1,22 @@
-{% extends 'supplies/base/base_for_home.html' %}
+{% extends 'supplies/base/base.html' %}
 {% load static %}
 
 {% block title %}{{ title }}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/app-home.css'%}" type="text/css">
-<style>
-    .supply-stats-wrap .ss-kpi-row {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-        min-height: 2.25rem;
-    }
-    .supply-stats-wrap .ss-kpi-label {
-        font-size: 0.75rem;
-        color: #6c757d;
-        flex: 1;
-        min-width: 0;
-        margin: 0;
-    }
-    .supply-stats-wrap .ss-kpi-val {
-        font-size: 0.95rem;
-        font-weight: 600;
-        flex-shrink: 0;
-        margin: 0;
-    }
-    .supply-stats-wrap .ss-chart-scroll-y {
-        overflow-x: hidden;
-        overflow-y: auto;
-        height: 320px;
-        min-height: 220px;
-        max-height: min(720px, 85vh);
-        resize: vertical;
-        -webkit-overflow-scrolling: touch;
-    }
-    .supply-stats-wrap .ss-bar-sizer {
-        min-height: 180px;
-        position: relative;
-    }
-    .supply-stats-wrap .ss-chart-scroll-x {
-        overflow-x: auto;
-        overflow-y: hidden;
-        -webkit-overflow-scrolling: touch;
-    }
-    .supply-stats-wrap .ss-line-sizer {
-        height: 320px;
-        min-height: 220px;
-        max-height: min(720px, 85vh);
-        min-width: 100%;
-        position: relative;
-        resize: vertical;
-        overflow: hidden;
-    }
-</style>
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/supply-stats.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page home-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<div class="container py-1">
-    <div class="btn-group my-3 home-view-switch" role="group" aria-label="Перемикання виду списку">
-        <a href="{% url 'home' %}" class="btn home-view-btn {% if isAll %} active {% endif %}">Всі</a>
-        <a href="{% url 'childSupply' %}" class="btn home-view-btn {% if isChild %} active {% endif %}">Список товарів</a>
-        <a href="{% url 'supply_statistics' %}" class="btn home-view-btn {% if isSupplyStats %} active {% endif %}">Статистика товарів</a>
-    </div>
-</div>
+<div class="crm">
+{% include 'partials/home/section_nav.html' %}
 
-<div class="supply-stats-wrap container pb-4" id="supplyStatsRoot" data-stats-url="{% url 'supply_statistics_data' %}">
+<div class="supply-stats-wrap" id="supplyStatsRoot" data-stats-url="{% url 'supply_statistics_data' %}">
     <div id="ssLoading" class="text-center py-5">
         <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
         <p class="text-muted small mt-2 mb-0">Завантаження статистики…</p>
@@ -81,115 +31,60 @@
     <div id="ssContent" class="d-none">
         <p id="ssClientScopeNote" class="text-muted small d-none">Дані в межах ваших дозволених категорій, ваших замовлень і передзамовлень.</p>
 
-        <div class="row g-1 row-cols-1 row-cols-sm-2 row-cols-lg-4 mb-3">
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Номенклатур (назв)</span>
-                    <span class="ss-kpi-val" id="ss-nomen">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Партій / лотів</span>
-                    <span class="ss-kpi-val" id="ss-lots">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Усього одиниць на складі</span>
-                    <span class="ss-kpi-val" id="ss-units">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">У броні / резерв (countOnHold)</span>
-                    <span class="ss-kpi-val" id="ss-hold">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Прострочені лоти</span>
-                    <span class="ss-kpi-val text-danger" id="ss-exp">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Придатні</span>
-                    <span class="ss-kpi-val text-success" id="ss-good">—</span>
-                </div>
-            </div>
-            <div class="col">
-                <div class="border rounded-3 bg-light px-2 py-1 h-100 ss-kpi-row">
-                    <span class="ss-kpi-label">Замовлень у вибірці</span>
-                    <span class="ss-kpi-val" id="ss-orders">—</span>
-                </div>
-            </div>
-        </div>
+        <dl class="crm-card ss-kpis">
+            <div class="ss-kpi"><dt>Найменувань</dt><dd id="ss-nomen">—</dd></div>
+            <div class="ss-kpi"><dt>Партій (LOT)</dt><dd id="ss-lots">—</dd></div>
+            <div class="ss-kpi"><dt>Одиниць на складі</dt><dd id="ss-units">—</dd></div>
+            <div class="ss-kpi"><dt>У резерві</dt><dd id="ss-hold">—</dd></div>
+            <div class="ss-kpi ss-kpi--good"><dt>Придатні партії</dt><dd id="ss-good">—</dd></div>
+            <div class="ss-kpi ss-kpi--bad"><dt>Прострочені партії</dt><dd id="ss-exp">—</dd></div>
+            <div class="ss-kpi"><dt>Замовлень</dt><dd id="ss-orders">—</dd></div>
+        </dl>
 
-        <div class="row g-3 mb-3">
-            <div class="col-lg-6">
-                <h6 class="text-muted small text-uppercase mb-2">Терміни придатності (лоти)</h6>
-                <div class="border rounded-2 bg-white p-2" style="max-height: 280px;">
-                    <canvas id="ssChartExpiry"></canvas>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <h6 class="text-muted small text-uppercase mb-2">Номенклатура по категоріях</h6>
-                <p class="text-muted small mb-1">Кількість назв товарів у кожній категорії.</p>
-                <div class="ss-chart-scroll-y border rounded-2 bg-white">
-                    <div id="ssCatNomSizer" class="ss-bar-sizer"><canvas id="ssChartCatNom"></canvas></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Складські одиниці по категоріях</h6>
-            <p class="text-muted small mb-1">Сума поля «кількість» по партіях, згрупована за категорією номенклатури.</p>
-            <div class="ss-chart-scroll-y border rounded-2 bg-white">
-                <div id="ssCatStockSizer" class="ss-bar-sizer"><canvas id="ssChartCatStock"></canvas></div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Топ товарів за кількістю на складі</h6>
-            <p class="text-muted small mb-1">До 50 назв; прокрутка у області графіка.</p>
-            <div class="ss-chart-scroll-y border rounded-2 bg-white">
-                <div id="ssTopStockSizer" class="ss-bar-sizer"><canvas id="ssChartTopStock"></canvas></div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Топ товарів за обсягом у замовленнях</h6>
-            <p class="text-muted small mb-1">До 50 позицій за сумою одиниць у відвантаженнях (у межах вибірки замовлень).</p>
-            <div class="ss-chart-scroll-y border rounded-2 bg-white">
-                <div id="ssTopOrdSizer" class="ss-bar-sizer"><canvas id="ssChartTopOrders"></canvas></div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Топ товарів за обсягом у передзамовленнях</h6>
-            <p class="text-muted small mb-1">До 50 номенклатур за сумою замовлених одиниць у передзамовленнях (у межах вибірки).</p>
-            <div class="ss-chart-scroll-y border rounded-2 bg-white">
-                <div id="ssTopPreSizer" class="ss-bar-sizer"><canvas id="ssChartTopPreorders"></canvas></div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Нові партії по місяцях</h6>
-            <p class="text-muted small mb-2">Кількість записів Supply за датою створення партії. Усі місяці; за потреби прокрутка по горизонталі.</p>
-            <div class="ss-chart-scroll-x border rounded-2 bg-white">
-                <div id="ssLotsMonthlySizer" class="ss-line-sizer"><canvas id="ssChartLotsMonthly"></canvas></div>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <h6 class="text-muted small text-uppercase mb-2">Відвантажені одиниці по місяцях</h6>
-            <p class="text-muted small mb-2">Сума count_in_order у замовленнях за місяць відправлення або створення замовлення.</p>
-            <div class="ss-chart-scroll-x border rounded-2 bg-white">
-                <div id="ssShipMonthlySizer" class="ss-line-sizer"><canvas id="ssChartShipMonthly"></canvas></div>
-            </div>
+        <div class="ss-grid">
+            <section class="crm-card ss-card">
+                <h2>Терміни придатності</h2>
+                <p>Кількість партій.</p>
+                <div class="ss-donut"><canvas id="ssChartExpiry"></canvas></div>
+            </section>
+            <section class="crm-card ss-card">
+                <h2>Найменування за категоріями</h2>
+                <p>Кількість назв товарів у кожній категорії.</p>
+                <div class="ss-chart-scroll-y"><div id="ssCatNomSizer" class="ss-bar-sizer"><canvas id="ssChartCatNom"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card">
+                <h2>Залишки за категоріями</h2>
+                <p>Сума кількості по всіх партіях категорії.</p>
+                <div class="ss-chart-scroll-y"><div id="ssCatStockSizer" class="ss-bar-sizer"><canvas id="ssChartCatStock"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card">
+                <h2>Топ товарів на складі</h2>
+                <p>До 50 назв за кількістю одиниць.</p>
+                <div class="ss-chart-scroll-y"><div id="ssTopStockSizer" class="ss-bar-sizer"><canvas id="ssChartTopStock"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card">
+                <h2>Топ товарів у замовленнях</h2>
+                <p>До 50 назв за сумою замовлених одиниць.</p>
+                <div class="ss-chart-scroll-y"><div id="ssTopOrdSizer" class="ss-bar-sizer"><canvas id="ssChartTopOrders"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card">
+                <h2>Топ товарів у передзамовленнях</h2>
+                <p>До 50 назв за сумою замовлених одиниць.</p>
+                <div class="ss-chart-scroll-y"><div id="ssTopPreSizer" class="ss-bar-sizer"><canvas id="ssChartTopPreorders"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card ss-card--wide">
+                <h2>Нові партії за місяцями</h2>
+                <p>Кількість партій за датою створення.</p>
+                <div class="ss-chart-scroll-x"><div id="ssLotsMonthlySizer" class="ss-line-sizer"><canvas id="ssChartLotsMonthly"></canvas></div></div>
+            </section>
+            <section class="crm-card ss-card ss-card--wide">
+                <h2>Відвантажено одиниць за місяцями</h2>
+                <p>За місяцем відправлення або створення замовлення.</p>
+                <div class="ss-chart-scroll-x"><div id="ssShipMonthlySizer" class="ss-line-sizer"><canvas id="ssChartShipMonthly"></canvas></div></div>
+            </section>
         </div>
     </div>
+</div>
 </div>
 {% endblock %}
 
@@ -209,7 +104,12 @@
     var resizeObservers = [];
     var fetchInFlight = false;
 
-    var pal = { blue: '#0d6efd', teal: '#0dcaf0', green: '#198754', red: '#dc3545', amber: '#ffc107', slate: '#6c757d', indigo: '#6610f2' };
+    var pal = { blue: '#2f6db5', green: '#1f8a5f', red: '#c9443a' };
+    Chart.defaults.locale = 'uk-UA';
+    Chart.defaults.color = '#5f7085';
+    Chart.defaults.borderColor = '#e9eef4';
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    var numberFormat = new Intl.NumberFormat('uk-UA');
 
     function setVisible(el, show) {
         if (el) el.classList.toggle('d-none', !show);
@@ -232,7 +132,7 @@
         var sizer = document.getElementById(sizerId);
         var scroll = sizer ? sizer.closest('.ss-chart-scroll-y') : null;
         var n = labels.length;
-        var px = n > 40 ? 20 : 24;
+        var px = 24;
         if (sizer && scroll) {
             sizer.style.minHeight = Math.max(200, n * px + 48) + 'px';
         }
@@ -240,14 +140,26 @@
             type: 'bar',
             data: {
                 labels: labels,
-                datasets: [{ label: label, data: values, backgroundColor: color }]
+                datasets: [{ label: label, data: values, backgroundColor: color, borderRadius: 3, maxBarThickness: 14 }]
             },
             options: {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
-                scales: { x: { ticks: { precision: 0 } }, y: { ticks: { font: { size: n > 30 ? 8 : 9 } } } }
+                scales: { x: { position: 'top', ticks: { precision: 0 } }, y: {
+                    grid: { display: false },
+                    ticks: {
+                        autoSkip: false,
+                        font: { size: 11 },
+                        // повна назва лишається в підказці
+                        callback: function (value) {
+                            var text = String(this.getLabelForValue(value));
+                            var max = window.innerWidth < 576 ? 20 : 32;
+                            return text.length > max ? text.slice(0, max - 1) + '…' : text;
+                        }
+                    }
+                } }
             }
         });
         charts.push(ch);
@@ -278,7 +190,7 @@
                     label: lineLabel,
                     data: vals,
                     borderColor: color,
-                    backgroundColor: color === pal.blue ? 'rgba(13, 110, 253, 0.12)' : 'rgba(25, 135, 84, 0.12)',
+                    backgroundColor: color === pal.blue ? 'rgba(47, 109, 181, 0.12)' : 'rgba(31, 138, 95, 0.12)',
                     fill: true,
                     tension: 0.25,
                     pointRadius: n > 60 ? 2 : 3
@@ -322,13 +234,13 @@
         }
 
         var s = D.summary;
-        setText('ss-nomen', String(s.nomenclature));
-        setText('ss-lots', String(s.lots));
-        setText('ss-units', String(s.total_units));
-        setText('ss-hold', String(s.total_on_hold));
-        setText('ss-exp', String(s.expired_lots));
-        setText('ss-good', String(s.good_dated_lots));
-        setText('ss-orders', String(s.orders_in_scope));
+        setText('ss-nomen', numberFormat.format(s.nomenclature));
+        setText('ss-lots', numberFormat.format(s.lots));
+        setText('ss-units', numberFormat.format(s.total_units));
+        setText('ss-hold', numberFormat.format(s.total_on_hold));
+        setText('ss-exp', numberFormat.format(s.expired_lots));
+        setText('ss-good', numberFormat.format(s.good_dated_lots));
+        setText('ss-orders', numberFormat.format(s.orders_in_scope));
 
         var exp = D.expiry;
         if (exp && exp.counts && exp.counts.some(function (x) { return x > 0; })) {
@@ -338,7 +250,7 @@
                     labels: exp.labels,
                     datasets: [{ data: exp.counts, backgroundColor: [pal.red, pal.green], borderWidth: 0 }]
                 },
-                options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom' } } }
+                options: { responsive: true, maintainAspectRatio: false, cutout: '64%', plugins: { legend: { position: 'bottom' } } }
             }));
         }
 
@@ -346,16 +258,16 @@
         if (cn && cn.labels.length) setupHBar('ssChartCatNom', 'ssCatNomSizer', cn.labels, cn.counts, pal.blue, 'Назв');
 
         var cs = D.categories_stock;
-        if (cs && cs.labels.length) setupHBar('ssChartCatStock', 'ssCatStockSizer', cs.labels, cs.units, pal.teal, 'Одиниць');
+        if (cs && cs.labels.length) setupHBar('ssChartCatStock', 'ssCatStockSizer', cs.labels, cs.units, pal.blue, 'Одиниць');
 
         var ts = D.top_stock;
-        if (ts && ts.labels.length) setupHBar('ssChartTopStock', 'ssTopStockSizer', ts.labels, ts.units, pal.green, 'Одиниць');
+        if (ts && ts.labels.length) setupHBar('ssChartTopStock', 'ssTopStockSizer', ts.labels, ts.units, pal.blue, 'Одиниць');
 
         var to = D.top_orders;
-        if (to && to.labels.length) setupHBar('ssChartTopOrders', 'ssTopOrdSizer', to.labels, to.quantities, pal.amber, 'У замовленнях');
+        if (to && to.labels.length) setupHBar('ssChartTopOrders', 'ssTopOrdSizer', to.labels, to.quantities, pal.blue, 'У замовленнях');
 
         var tp = D.top_preorders;
-        if (tp && tp.labels.length) setupHBar('ssChartTopPreorders', 'ssTopPreSizer', tp.labels, tp.quantities, pal.indigo, 'У передзамовленнях');
+        if (tp && tp.labels.length) setupHBar('ssChartTopPreorders', 'ssTopPreSizer', tp.labels, tp.quantities, pal.blue, 'У передзамовленнях');
 
         if (D.lots_monthly && D.lots_monthly.labels.length) {
             setupLineMonth('ssChartLotsMonthly', 'ssLotsMonthlySizer', D.lots_monthly, 'counts', 'Нових лотів', pal.blue);

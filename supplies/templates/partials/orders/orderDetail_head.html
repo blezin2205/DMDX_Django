@@ -1,0 +1,53 @@
+{% load myapp_extras %}{% load orders_collection %}{% comment %}Верх сторінки замовлення: номер, стан, дії, коментар, накладні НП.{% endcomment %}
+<div class="crm oc rh">
+    <header class="crm-head">
+        <div class="rh-main">
+            <div class="rh-title">
+                <a class="rh-back" href="{{ back_url }}" title="Назад до замовлень" aria-label="Назад до замовлень"><i class="bi bi-chevron-left"></i></a>
+                <h1>Замовлення №{{ order.id }}</h1>
+                {% include 'partials/orders/_order_status_chip.html' %}
+                {% if order.isMerged %}<span class="oc-chip oc-chip--accent"><i class="bi bi-intersect"></i>Об'єднане</span>{% endif %}
+                {% if order.for_preorder %}{% include 'partials/orders/_order_preorder_link.html' with preorder=order.for_preorder %}{% endif %}
+                {% if order.card_related_preorders_count > 0 %}{% for preorder in order.related_preorders.all %}{% include 'partials/orders/_order_preorder_link.html' %}{% endfor %}{% endif %}
+                {% if request.user|has_group:"empl" or request.user.is_staff %}{% if order.place and not order.place.isDocumentsRequired %}
+                <span class="oc-chip {% if order.isComplete %}oc-chip--ghost{% else %}oc-chip--amber{% endif %}"><i class="bi bi-file-earmark-x"></i>Без документів для цієї організації</span>
+                {% endif %}{% endif %}
+            </div>
+            <div class="rh-sub">
+                <p class="rh-org">{{ order.place.name }}{% if order.place.city_ref.name %}<span>, {{ order.place.city_ref.name }}</span>{% endif %}</p>
+                <span class="rh-fact"><span>Створено</span><b>{{ order.dateCreated|date:"d.m.Y" }}</b>
+                    <span class="oc-avatar {% if order.isClientCreated %}oc-avatar--client{% endif %}" aria-hidden="true">{{ order.userCreated|user_initials }}</span>{{ order.userCreated|user_full_name }}</span>
+                {% if order.isComplete and order.userSent %}
+                <span class="rh-fact"><span>Відправив</span>
+                    <span class="oc-avatar" aria-hidden="true">{{ order.userSent|user_initials }}</span>{{ order.userSent|user_full_name }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="crm-head-actions">
+            {% if not request.user.isClient and order.has_uncompleted_preorder_for_place and not order.for_preorder and order.card_related_preorders_count == 0 %}
+            <button type="button" class="crm-btn add-to-preorder-btn" data-order-id="{{ order.id }}"><i class="bi bi-clipboard-plus"></i>До передзамовлення</button>
+            {% endif %}
+            {% if not order.isComplete and not request.user.isClient %}
+            <button type="button" class="crm-btn" onclick="confirmConversion('{{ order.id }}')" title="Конвертувати замовлення в бронювання"><i class="bi bi-arrow-left-right"></i>У бронювання</button>
+            {% endif %}
+            <a href="{% url 'orderDetailPrint' order.id %}?next={{ request.get_full_path|urlencode }}" class="crm-btn" target="_blank" rel="noopener"><i class="bi bi-printer"></i>Друк</a>
+            <a href="{% url 'orderDetailCsv' order.id %}" class="crm-btn" title="Експорт в Excel"><i class="bi bi-file-earmark-excel"></i>Excel</a>
+            {% if not order.isComplete and request.user.is_staff %}
+            <button class="crm-btn rh-danger" type="button" onclick="openOrderDelete('orders', [{{ order.id }}], (deleted) => { if (deleted) location.href = '{{ back_url|escapejs }}'; else location.reload(); })"><i class="bi bi-trash"></i>Видалити</button>
+            {% endif %}
+        </div>
+    </header>
+
+    <section class="crm-card rh-card" aria-label="Відомості про замовлення">
+        <form class="rh-comment" method="POST" action="" onsubmit="return false;">
+            {% csrf_token %}
+            <div id="comment_input_textfield_area">
+                {% include 'partials/common/comment_textfield_area.html' %}
+            </div>
+        </form>
+        {% for waybill in order.waybills %}
+        {% include 'partials/orders/_order_np_document.html' with document=waybill.tracking %}
+        {% endfor %}
+    </section>
+</div>

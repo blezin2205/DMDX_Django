@@ -1,0 +1,91 @@
+/* Верх сторінки одного запису (замовлення). Основа — crm-page.css і чіпи .oc. */
+.rh .crm-head { margin-bottom: 12px; }
+.rh-main { flex: 1 1 420px; min-width: 0; }
+.rh-title { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.rh-title h1 { margin-right: 4px; }
+.rh-title .oc-chip { font-size: .76rem; padding: 3px 9px; }
+.rh .rh-link { text-decoration: none; }
+.rh .rh-link:hover { background: var(--oc-info); color: #fff; }
+.rh .rh-link:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
+.rh-chips { display: inline-flex; flex-wrap: wrap; gap: 5px 8px; }
+.rh-back { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--oc-line); border-radius: 7px; background: #fff; color: var(--oc-muted); font-size: .85rem; text-decoration: none; }
+.rh-back:hover { border-color: var(--oc-accent); background: var(--oc-accent-soft); color: var(--oc-accent); }
+.rh-back:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
+.rh-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin-top: 5px; font-size: .84rem; }
+.rh .rh-org { margin: 0; font-size: .95rem; font-weight: 600; color: var(--oc-ink); overflow-wrap: anywhere; }
+.rh-org span { font-weight: 400; color: var(--oc-muted); }
+.rh-danger, .rh-danger > i { color: var(--oc-red); }
+.rh-danger:hover { background: var(--oc-red-soft); border-color: var(--oc-red); }
+
+.rh-card { padding: 2px 12px; font-size: .84rem; }
+.rh-note { display: flex; gap: 8px; padding: 7px 12px; }
+.rh-note p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rh-fact { display: inline-flex; align-items: center; gap: 6px; }
+.rh-fact > span:first-child { color: var(--oc-muted); }
+.rh-fact > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rh-comment { min-width: 0; margin: 0; }
+
+.rh-np { padding: 7px 0 8px; border-top: 1px solid var(--oc-line-soft); }
+.rh-np-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
+.rh-np-head > img { width: 20px; height: 20px; border-radius: 4px; }
+.rh-np-head h2 { margin: 0; font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rh-np-head .oc-chip { font-size: .76rem; padding: 3px 9px; }
+.rh-np-head .oc-iconbtn { margin-left: auto; }
+.rh-np-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; margin-top: 5px; font-size: .82rem; line-height: 1.35; }
+.rh-np-cols dl { margin: 0; }
+.rh-np-cols dl > div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 8px; padding: 1px 0; }
+.rh-np-cols dt { font-weight: 400; color: var(--oc-muted); }
+.rh-np-cols dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rh-np-cols a { color: var(--oc-accent); white-space: nowrap; }
+
+@media (max-width: 767.98px) {
+    .rh-np-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* кнопки коментаря — як решта кнопок сторінки */
+.rh .order-detail-comment-btn,
+.rh .order-detail-comment-add { border-color: var(--oc-line); border-radius: 7px; color: var(--oc-muted); background: #fff; }
+.rh .order-detail-comment-add { gap: 5px; font-weight: 600; color: var(--oc-accent); }
+.rh .order-detail-comment-btn:hover,
+.rh .order-detail-comment-add:hover { border-color: var(--oc-accent); color: var(--oc-accent); background: var(--oc-accent-soft); }
+
+/* ---------- шапка таблиці — як на складі (home-stock.css) ---------- */
+
+.rh-table .order-detail-table > thead > tr > th {
+    top: 0;
+    padding: 6px .4rem;
+    background: #fff;
+    border-bottom: 1px solid var(--oc-line);
+    color: var(--oc-muted);
+    font-size: .8rem;
+    font-weight: 600;
+}
+.rh-table .order-detail-table .nested-supply-table--head thead th { background: transparent; color: inherit; font-size: .8rem; text-align: center; }
+.rh-table .order-detail-table > tbody > tr:last-child > * { border-bottom-color: var(--oc-line); }
+
+/* на вузькому екрані таблиця гортається вбік, а не стискає колонки */
+.rh-table .order-detail-table { min-width: 1100px; }
+.rh-table .order-detail-table .col-name { width: 22%; }
+.rh-table .order-detail-table .col-pack { width: 128px; max-width: none; }
+.rh-table .order-detail-table .col-category { width: 108px; max-width: none; }
+.rh-table .order-detail-table .col-ref { width: 84px; max-width: none; }
+
+@media (min-width: 1300px) {
+    .rh-table .order-detail-table-responsive { overflow: visible; }
+    .rh-table .order-detail-table .col-category { width: 142px; }
+    .rh-table .order-detail-table .col-ref { width: 98px; }
+    .rh-table .order-detail-table .col-smn { width: 128px; min-width: 0; max-width: none; font-size: inherit; }
+    .rh-table .order-detail-table > thead > tr > th { top: var(--tb-h); z-index: 5; }
+}
+
+.rh-related h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 700; }
+
+/* редагування коментаря: той самий рядок, лише текст стає полем */
+.rh .order-detail-comment-edit .input-group { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.rh .order-detail-comment-edit .input-group-text { height: auto; padding: 0; border: 0; background: transparent; color: var(--oc-muted); font-size: inherit; }
+.rh .order-detail-comment-edit .form-control { height: 28px; min-height: 28px; padding: 0 9px; border: 1px solid var(--oc-line); border-radius: 7px !important; background: #fff; color: var(--oc-ink); font-size: .84rem; box-shadow: none; }
+.rh .order-detail-comment-edit .form-control:focus { border-color: var(--oc-accent); box-shadow: 0 0 0 3px var(--oc-accent-soft); }
+.rh .order-detail-comment-edit .btn { width: 1.65rem; height: 1.65rem; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--oc-accent); border-radius: 7px !important; background: var(--oc-accent); color: #fff; }
+.rh .order-detail-comment-edit .btn:hover { filter: brightness(1.15); }
+.rh .order-detail-comment-edit .btn:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
+@media (max-width: 767.98px) { .rh .order-detail-comment-edit .form-control { font-size: 16px; } }

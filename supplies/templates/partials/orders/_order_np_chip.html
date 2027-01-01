@@ -1,0 +1,10 @@
+{% load static %}{% if order.has_np_delivery_detail %}
+<span class="oc-chip oc-chip--info oc-np-chip">
+    <img src="{% static 'images/np_icon.png' %}" class="oc-np-icon" alt="Нова Пошта">
+    <span id="np_delivery_detail_info_for_order_{{ order.id }}"
+          class="oc-np-text"
+          hx-trigger="load"
+          hx-get="{% url 'np_delivery_detail_info_for_order' order.id %}"
+          hx-swap="innerHTML">{% include 'partials/delivery/np_delivery_info_in_list_of_orders.html' with waybills=order.waybills %}</span>
+</span>
+{% endif %}

@@ -1,0 +1,107 @@
+/* Сторінка поставки. Каркас — crm-page.css, шапка — record-head.css, таблиці — home-stock.css, нижня панель — generate-order.css. */
+.dl-page .dl-danger, .dl-page .dl-danger > i { color: var(--oc-red); }
+.dl-page .dl-danger:hover { border-color: var(--oc-red); background: var(--oc-red-soft); }
+.dl-ok { border-color: #a9d8c1; background: var(--oc-green-soft); color: var(--oc-green); }
+.dl-hint { margin: 0; padding: 8px 12px; color: var(--oc-muted); font-size: .8rem; }
+
+.dl-comment { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; font-size: .84rem; }
+.dl-comment label { display: inline-flex; align-items: center; gap: 7px; color: var(--oc-muted); }
+.dl-comment textarea { flex: 1; min-width: 0; min-height: 30px; padding: 4px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--oc-ink); line-height: 1.4; resize: none; overflow: hidden; }
+.dl-comment textarea:hover { border-color: var(--oc-line); }
+.dl-comment textarea:focus { outline: 0; border-color: var(--oc-accent); box-shadow: 0 0 0 3px var(--oc-accent-soft); }
+.dl-comment .crm-btn { height: 30px; }
+.dl-saved { color: var(--oc-green); font-size: .8rem; }
+.dl-saved:empty { display: none; }
+
+/* ---------- ручне додавання ---------- */
+.dl-manual.crm-card { border: 0; background: transparent; }
+.delivery-manual-search { position: relative; z-index: 30; }
+.delivery-manual-search .crm-search, .dl-merge-search { max-width: none; }
+.dl-dropdown { position: absolute; inset: calc(100% + 4px) 0 auto; max-height: min(380px, 55vh); overflow: auto; border: 1px solid var(--oc-line); border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(16, 32, 54, .16); }
+.dl-pick { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .82rem; text-align: center; }
+.dl-pick thead th { position: sticky; top: 0; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--oc-line); color: var(--oc-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.dl-pick tbody tr { height: 32px; cursor: pointer; }
+.dl-pick tbody tr > * { padding: 4px 10px; border-bottom: 1px solid var(--oc-line-soft); }
+.dl-pick tbody th { font-weight: 600; }
+.dl-pick tbody tr:hover > *, .dl-pick tbody tr:focus-visible > * { background: var(--oc-accent-soft); }
+.dl-pick tbody tr:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: -2px; }
+#delivery-staging .dl-hint { padding: 10px 2px 2px; }
+
+/* ---------- таблиці ---------- */
+.dl-section { margin-top: 18px; }
+.dl-section h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+.dl-section h2 small { color: var(--oc-muted); font-size: .8rem; font-weight: 400; }
+.dl-section h2 .dl-legend { margin-left: auto; }
+.home-stock.dl-table { --lot-w: 122px; --qty-w: 66px; text-align: center; counter-reset: dl; }
+.dl-table > tbody > tr[data-group] { counter-increment: dl; }
+.dl-table > tbody > tr > .col-name { font-weight: 600; }
+.dl-table > tbody > tr > .col-name::before { content: counter(dl) '. '; color: var(--oc-muted); font-weight: 400; }
+.dl-table .col-name { max-width: none; }
+.dl-table .col-pack { width: 140px; }
+.dl-table .col-category { width: 124px; }
+.dl-table .col-ref { width: 96px; }
+.dl-table .col-smn { width: 132px; }
+.dl-table .nested-supply-table { margin-inline: auto; }
+.dl-table .supply-lot-col { overflow-wrap: anywhere; }
+.dl-lot-head { display: flex; justify-content: center; }
+.dl-table .dl-act { width: 64px; min-width: 64px; }
+.dl-act > div { display: flex; justify-content: flex-end; gap: 4px; }
+.dl-table .oc-iconbtn { width: 26px; height: 24px; }
+.dl-table .dl-save { border-color: var(--oc-accent); background: var(--oc-accent); color: #fff; }
+.dl-manual-qty { padding: 1px 7px; border-radius: 6px; background: var(--oc-accent-soft); color: var(--oc-accent); }
+.dl-barcode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
+.dl-none td { padding: 22px !important; color: var(--oc-muted); }
+.dl-table .nested-supply-table input { width: 100%; height: 24px; padding: 0 4px; border: 1px solid var(--oc-line); border-radius: 6px; background: #fff; color: var(--oc-ink); font-size: .8rem; text-align: center; }
+.dl-table .nested-supply-table input:focus-visible, .dl-merge-fields input:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 0; }
+.dl-page input.is-invalid { border-color: var(--oc-red) !important; background: var(--oc-red-soft) !important; }
+
+/* ---------- привʼязка ---------- */
+.dl-facts { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; font-size: .84rem; }
+.dl-facts dt { color: var(--oc-muted); font-size: .76rem; font-weight: 400; }
+.dl-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.dl-facts .dl-wide { flex: 1 1 100%; }
+.dl-merge .modal-footer { margin-left: 0; }
+.dl-merge .dl-hint { padding: 8px 0 12px; }
+.dl-merge-results { max-height: min(300px, 40vh); margin-top: 6px; overflow: auto; }
+.dl-merge-results:not(:empty) { border: 1px solid var(--oc-line); border-radius: 8px; }
+.dl-merge-results .dl-hint { padding: 8px 12px; }
+.dl-selected { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--oc-line); }
+.dl-selected-name { margin: 0 0 6px; font-weight: 700; }
+.dl-write { margin: 10px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--oc-amber-soft); color: var(--oc-amber); font-size: .82rem; font-weight: 600; overflow-wrap: anywhere; }
+.dl-merge-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.dl-merge-fields label { color: var(--oc-muted); font-size: .8rem; }
+.dl-merge-fields label > span { color: var(--oc-red); }
+.dl-merge-fields input { display: block; width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--oc-line); border-radius: 8px; color: var(--oc-ink); font-size: .86rem; }
+
+@media (max-width: 1299.98px) { .home-stock.dl-table { --lot-w: 112px; --qty-w: 60px; } }
+
+/* телефон: рядок стає карткою */
+@media (max-width: 767.98px) {
+    .dl-page .crm-head-actions > * { flex: 1 1 40%; }
+    .dl-page .crm-head-actions .crm-btn { justify-content: center; }
+    .dl-page .crm-head-actions form .crm-btn { width: 100%; }
+    .dl-comment { flex-wrap: wrap; }
+    .dl-comment textarea { flex: 1 1 100%; order: 1; border-color: var(--oc-line); }
+    .dl-comment .crm-btn, .dl-saved { margin-left: auto; }
+    .dl-page textarea, .dl-page input { font-size: 16px !important; }
+    .dl-section h2 .dl-legend { margin-left: 0; }
+    .dl-table > thead { display: none; }
+    .dl-table, .dl-table > tbody { display: block; }
+    .dl-table > tbody > tr { display: flex; flex-wrap: wrap; gap: 3px 14px; height: auto; padding: 8px 0; border-bottom: 1px solid var(--oc-line-soft); }
+    .dl-table > tbody > tr > * { width: auto; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left; }
+    .dl-table > tbody > tr > .col-name { flex: 1 1 100%; }
+    .dl-table > tbody > tr > .supplyRow { flex: 1 1 100%; width: 100%; }
+    .dl-table .col-pack, .dl-table .col-category { display: none; }
+    .dl-table .col-ref, .dl-table .col-smn { max-width: none; color: var(--oc-muted); }
+    .dl-table .col-ref:empty, .dl-table .col-smn:empty { display: none; }
+    .dl-table .col-ref::before { content: 'REF '; }
+    .dl-table .col-smn::before { content: 'SMN '; }
+    .dl-table .nested-supply-table { width: 100%; }
+    .home-stock.dl-table .supply-lot-col, .home-stock.dl-table .supply-qty-col, .home-stock.dl-table .supply-exp-col { width: auto; min-width: 0; }
+    .home-stock.dl-table .dl-act { width: 84px; min-width: 84px; }
+    .dl-table .nested-supply-table td { padding-block: 3px; }
+    .dl-table .oc-iconbtn { width: 36px; height: 34px; }
+    .dl-table .nested-supply-table input { height: 34px; padding: 0 2px; }
+    .dl-pick th:nth-child(n+2), .dl-pick td:nth-child(2), .dl-pick td:nth-child(3), .dl-pick td:nth-child(5) { display: none; }
+    .dl-merge-fields { grid-template-columns: 1fr; }
+}

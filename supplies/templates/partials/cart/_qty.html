@@ -1,0 +1,6 @@
+{# − кількість +; мінус з одиниці прибирає рядок. Очікує item, value, name; max — необов'язково. Скрипт: cart-page.js #}
+<span class="ct-qty">
+    <button type="button" data-step="-1" title="Менше; з 1 — прибрати з кошика" aria-label="Менше: {{ name }}"><i class="bi bi-dash"></i></button>
+    <input type="number" name="count_{{ item.id }}" min="0"{% if max is not None %} max="{{ max }}"{% endif %} step="1" inputmode="numeric" value="{{ value }}" aria-label="Кількість: {{ name }}">
+    <button type="button" data-step="1" title="Більше" aria-label="Більше: {{ name }}"><i class="bi bi-plus"></i></button>
+</span>

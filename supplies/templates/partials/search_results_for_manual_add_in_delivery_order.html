@@ -1,41 +1,16 @@
 {% if results %}
-  <table class="table table-sm align-middle compact-supply-table order-detail-table delivery-search-results-table mb-0">
-    <thead>
-      <tr>
-        <th scope="col" class="col-name text-start">Назва</th>
-        <th scope="col" class="col-pack">Пакування / Тести</th>
-        <th scope="col" class="col-category">Категорія</th>
-        <th scope="col" class="col-ref">REF</th>
-        <th scope="col" class="col-smn home-table-smn">SMN</th>
-      </tr>
-    </thead>
+<table class="dl-pick">
+    <thead><tr><th scope="col" class="text-start">Назва</th><th scope="col">Пакування / Тести</th><th scope="col">Категорія</th><th scope="col">REF</th><th scope="col">SMN</th></tr></thead>
     <tbody>
-      {% for item in results %}
-        <tr class="delivery-staging-pick-link"
-          role="button"
-          tabindex="0"
-          data-gen-sup-id="{{ item.id }}"
-          data-delivery-order-id="{{ delivery_order_id }}"
-          data-pick-url="{% url 'add_gen_sup_in_delivery_order_manual_list' %}">
-          <th scope="row" class="text-start col-name">
-            <span class="fw-medium">{{ item.name }}</span>
-          </th>
-          <td class="truncate-cell col-pack" title="{{ item.package_and_tests|default_if_none:'' }}">
-            {{ item.package_and_tests|default:"" }}
-          </td>
-          <td class="col-category">
-            {% if item.category %}{{ item.category.name }}{% endif %}
-          </td>
-          <td class="truncate-cell col-ref" title="{{ item.ref|default_if_none:'' }}">
-            {% if item.ref is not none %}{{ item.ref }}{% endif %}
-          </td>
-          <td class="truncate-cell col-smn home-table-smn" title="{{ item.SMN_code|default_if_none:'' }}">
-            {% if item.SMN_code is not none %}{{ item.SMN_code }}{% endif %}
-          </td>
+        {% for item in results %}
+        <tr role="button" tabindex="0" data-gen-sup-id="{{ item.id }}" data-delivery-order-id="{{ delivery_order_id }}" data-pick-url="{% url 'add_gen_sup_in_delivery_order_manual_list' %}">
+            <th scope="row" class="text-start">{{ item.name }}</th>
+            <td>{{ item.package_and_tests|default:"" }}</td>
+            <td>{{ item.category.name|default:"" }}</td>
+            <td>{{ item.ref|default:"" }}</td>
+            <td>{{ item.SMN_code|default:"" }}</td>
         </tr>
-      {% endfor %}
+        {% endfor %}
     </tbody>
-  </table>
-{% elif search_attempted %}
-  <div class="p-2 text-muted small">Нічого не знайдено</div>
-{% endif %}
+</table>
+{% elif search_attempted %}<p class="dl-hint">Нічого не знайдено</p>{% endif %}

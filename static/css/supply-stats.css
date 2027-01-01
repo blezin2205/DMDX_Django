@@ -1,0 +1,51 @@
+/* Статистика товарів: показники й графіки в картках CRM (каркас — crm-page.css) */
+
+.ss-kpis {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
+    overflow: hidden;
+    background: var(--crm-line);
+}
+
+.ss-kpi { padding: 12px 14px; background: #fff; }
+.ss-kpi dt { font-size: .78rem; font-weight: 400; color: var(--crm-muted); }
+.ss-kpi dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ss-kpi--good dd { color: #11704a; }
+.ss-kpi--bad dd { color: #b3281e; }
+
+.ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ss-card { margin: 0; padding: 14px 16px; min-width: 0; }
+.ss-card--wide { grid-column: 1 / -1; }
+.ss-card h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+.ss-card p { margin: 2px 0 10px; font-size: .82rem; color: var(--crm-muted); }
+
+.ss-donut { position: relative; height: 320px; }
+
+.ss-chart-scroll-y {
+    overflow-x: hidden;
+    overflow-y: auto;
+    height: 320px;
+    min-height: 220px;
+    max-height: min(720px, 85vh);
+    resize: vertical;
+}
+
+.ss-bar-sizer { position: relative; min-height: 180px; }
+.ss-chart-scroll-x { overflow-x: auto; overflow-y: hidden; }
+
+.ss-line-sizer {
+    position: relative;
+    height: 300px;
+    min-height: 220px;
+    max-height: min(720px, 85vh);
+    min-width: 100%;
+    resize: vertical;
+    overflow: hidden;
+}
+
+@media (max-width: 991.98px) {
+    .ss-kpis { grid-template-columns: repeat(2, 1fr); }
+    .ss-kpi:last-child { grid-column: 1 / -1; }
+    .ss-grid { grid-template-columns: minmax(0, 1fr); }
+}

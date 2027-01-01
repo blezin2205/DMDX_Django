@@ -1,0 +1,12 @@
+{% load myapp_extras %}{% comment %}Низ списку: діапазон і сторінки. Очікує page (Page).{% endcomment %}
+<div class="home-foot">
+    <span class="home-foot-range">{{ page.start_index }}–{{ page.end_index }} із {{ page.paginator.count }}</span>
+    {% if page.paginator.num_pages > 1 %}
+    <nav aria-label="Навігація по сторінках"><div class="btn-group home-view-switch home-pagination" role="group">
+        {% if page.has_previous %}<a class="btn home-view-btn" href="{% my_url page.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>{% else %}<span class="btn home-view-btn disabled" aria-disabled="true">&laquo;</span>{% endif %}
+        {% pagination_page_numbers page 5 as page_nums %}
+        {% for n in page_nums %}{% if page.number == n %}<span class="btn home-view-btn active" aria-current="page">{{ n }}</span>{% else %}<a class="btn home-view-btn" href="{% my_url n 'page' request.GET.urlencode %}">{{ n }}</a>{% endif %}{% endfor %}
+        {% if page.has_next %}<a class="btn home-view-btn" href="{% my_url page.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>{% else %}<span class="btn home-view-btn disabled" aria-disabled="true">&raquo;</span>{% endif %}
+    </div></nav>
+    {% endif %}
+</div>

@@ -1,1 +1,3 @@
-{% include 'partials/preorders/preorder_detail_card_header.html' with oob_swap=True %}
+{% include 'partials/preorders/preorder_detail_status_badges.html' with oob_swap=True %}
+{% include 'partials/preorders/_preorder_totals.html' with oob_swap=True %}
+<span id="preorder-rows-count" hx-swap-oob="outerHTML">{{ rows_count }}</span>

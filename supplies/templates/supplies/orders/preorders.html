@@ -1,78 +1,12 @@
 {% extends 'supplies/base/base.html' %}
 {% load myapp_extras %}
-{% load crispy_forms_filters %}
 {% load static %}
-    {% block title %}
-{{ title }}
-{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 
-{% block content %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
 <style>
-.preorders-filter-panel {
-    padding: 0.55rem 0.65rem;
-}
-
-.preorders-filter-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(130px, 1fr));
-    gap: 0.45rem 0.6rem;
-    align-items: end;
-}
-
-.preorders-filter-grid .field-search {
-    grid-column: span 2;
-}
-
-.preorders-filter-panel .mb-3 {
-    margin-bottom: 0 !important;
-}
-
-.preorders-filter-panel label {
-    margin-bottom: 0.15rem;
-    font-size: 0.77rem;
-    color: #6c757d;
-}
-
-.preorders-filter-panel .form-control,
-.preorders-filter-panel .form-select {
-    min-height: calc(1.5em + 0.45rem + 2px);
-    padding: 0.2rem 0.5rem;
-    font-size: 0.88rem;
-}
-
-.preorders-filter-actions {
-    margin-top: 0.45rem;
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}
-
-@media (max-width: 991.98px) {
-    .preorders-filter-grid {
-        grid-template-columns: repeat(2, minmax(140px, 1fr));
-    }
-    .preorders-filter-grid .field-search {
-        grid-column: span 2;
-    }
-}
-
-@media (max-width: 575.98px) {
-    .preorders-filter-grid {
-        grid-template-columns: 1fr;
-        gap: 0.35rem;
-    }
-    .preorders-filter-grid .field-search {
-        grid-column: span 1;
-    }
-    .preorders-filter-actions {
-        justify-content: stretch;
-    }
-    .preorders-filter-actions .btn {
-        flex: 1 1 auto;
-    }
-}
-
 .orders-analytics-wrap .oa-kpi-cell {
     display: flex;
     flex-direction: row;
@@ -126,43 +60,86 @@
     overflow: hidden;
 }
 </style>
-     <form method="post" id="preorders-filter-form" class="form-inline justify-content-center">
-      {% csrf_token %}
-     <div class="{% if request.user_agent.is_mobile %}d-flex flex-column gap-3{% else %}d-flex flex-column gap-2{% endif %}">
-         <div class="preorders-filter-panel bg-light border shadow-sm rounded-3 w-100">
-             <div class="preorders-filter-grid">
-                 <div>{{ preorderFilter.form.state_of_delivery|as_crispy_field }}</div>
-                 <div>{{ preorderFilter.form.date_range|as_crispy_field }}</div>
-                 {% if request.user|has_group:"empl" or request.user.is_staff %}
-                 <div>{{ preorderFilter.form.for_state_of_client|as_crispy_field }}</div>
-                 <div>{{ preorderFilter.form.isPreorder|as_crispy_field }}</div>
-                 <div class="field-search">{{ preorderFilter.form.search_text|as_crispy_field }}</div>
-                 {% endif %}
-             </div>
-             <div class="preorders-filter-actions">
-                 <button class="btn btn-primary btn-sm" type="submit">
-                     <i class="bi bi-search me-1"></i>Застосувати
-                 </button>
-                 <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-             </div>
-         </div>
+{% endblock %}
+{% block container_class %}container-fluid crm-page{% endblock %}
+{% block page_title %}{% endblock %}
 
-         <div class="orders-analytics-wrap mb-2 w-100">
-             <div class="card border shadow-sm rounded-3 overflow-hidden">
-                 <button class="btn btn-light w-100 text-start d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-0"
-                         type="button"
-                         data-bs-toggle="collapse"
-                         data-bs-target="#preordersAnalyticsBody"
-                         aria-expanded="false"
-                         aria-controls="preordersAnalyticsBody">
-                     <span class="fw-semibold"><i class="bi bi-bar-chart-line text-primary me-2"></i>Аналітика та графіки</span>
-                     <span class="text-muted small">Повний набір у межах доступу після фільтрів; дані не залежать від перемикача «Показати архів» (лише список нижче).</span>
-                     <i class="bi bi-chevron-down ms-2"></i>
-                 </button>
-                 <div id="preordersAnalyticsBody" class="collapse"
-                      data-analytics-url="{% if fromClientList %}{% url 'agreementsForClientAnalytics' client_id %}{% else %}{% url 'preordersAnalytics' %}{% endif %}"
-                      data-analytics-method="{% if fromClientList %}GET{% else %}POST{% endif %}">
-                     <div class="card-body border-top bg-white pt-3">
+{% block content %}
+<form method="post" id="preorders-filter-form" class="crm" autocomplete="off"
+      action="{% if fromClientList %}{% url 'agreementsForClient' client_id %}{% else %}{% url 'preorders' %}{% endif %}">
+    {% csrf_token %}
+    {# Перша кнопка форми спрацьовує на Enter — тому це саме фільтр, а не масова дія. #}
+    <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Застосувати фільтри</button>
+    {% if fromClientList %}<input type="hidden" name="client_id" value="{{ client_id }}">{% endif %}
+    <input type="hidden" name="archive_mode" value="{% if isArchiveChoosed %}1{% endif %}">
+
+    <header class="crm-head">
+        <div class="crm-head-text">
+            {% if fromClientList %}
+                <a class="crm-back" href="/clientsInfo"><i class="bi bi-chevron-left"></i>Клієнти</a>
+                <h1>Передзамовлення клієнта</h1>
+                <p>{{ client_place.name }}{% if client_place.city_ref.name %}, {{ client_place.city_ref.name }}{% endif %}</p>
+            {% else %}
+                <h1>{% if request.user|has_group:"client" %}Мої передзамовлення{% else %}Передзамовлення{% endif %}</h1>
+            {% endif %}
+        </div>
+        <div class="crm-head-actions">
+            {% if request.user.isAllowToEditAndCreateActions %}
+            <a href="{% url 'import_new_preorder_from_excel' %}" class="crm-btn" title="Створити нове передзамовлення з таблиці Excel"><i class="bi bi-file-earmark-arrow-up"></i>Імпорт з Excel</a>
+            {% endif %}
+            <button type="button" class="crm-btn" data-bs-toggle="collapse" data-bs-target="#preordersAnalyticsBody"
+                    aria-expanded="false" aria-controls="preordersAnalyticsBody">
+                <i class="bi bi-bar-chart-line"></i>Аналітика
+            </button>
+        </div>
+    </header>
+
+    <section class="crm-card" aria-label="Фільтри передзамовлень">
+        <div class="crm-tabs" role="group" aria-label="Стан передзамовлень">
+            {% for tab in preorder_tabs %}
+            <button type="button" class="crm-tab" data-state="{{ tab.state }}" data-archive="{{ tab.archive }}" aria-pressed="false">
+                {{ tab.label }}<span class="crm-tab-count">{{ tab.count }}</span>
+            </button>
+            {% endfor %}
+        </div>
+        <div class="crm-filters">
+            <label class="crm-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Пошук передзамовлень</span>
+                <input type="search" name="search_text" value="{{ preorderFilter.form.search_text.value|default_if_none:'' }}"
+                       placeholder="{% if fromClientList %}№ або коментар{% else %}Місто, організація, коментар або №{% endif %}">
+            </label>
+            <div class="dropdown">
+                <button type="button" class="crm-select crm-multi" id="preorders-state-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span>Статус</span><b id="preorders-state-label">Всі</b><i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu crm-multi-menu" aria-labelledby="preorders-state-toggle">
+                    {% for value, label in preorderFilter.form.state_of_delivery.field.choices %}
+                    <label><input type="checkbox" class="form-check-input" name="state_of_delivery" value="{{ value }}"{% if value in selected_states %} checked{% endif %}>{{ label }}</label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="crm-select crm-dates" role="group" aria-label="Період створення">
+                <span>Створено</span>
+                <input type="date" name="date_range_min" value="{{ date_from }}" aria-label="Створено від">
+                <span>–</span>
+                <input type="date" name="date_range_max" value="{{ date_to }}" aria-label="Створено до">
+            </div>
+            {% if request.user|has_group:"empl" or request.user.is_staff %}
+                {% if not fromClientList %}{% include 'partials/common/crm_filter_select.html' with field=preorderFilter.form.for_state_of_client label="Організації" %}{% endif %}
+                {% include 'partials/common/crm_filter_select.html' with field=preorderFilter.form.isPreorder label="Тип" %}
+            {% endif %}
+            <button type="button" class="crm-btn crm-btn--quiet" id="preorders-reset" data-preorders-reset hidden>
+                <i class="bi bi-x-lg"></i>Скинути
+            </button>
+        </div>
+    </section>
+
+    <div id="preordersAnalyticsBody" class="collapse orders-analytics-wrap"
+         data-analytics-url="{% if fromClientList %}{% url 'agreementsForClientAnalytics' client_id %}{% else %}{% url 'preordersAnalytics' %}{% endif %}"
+         data-analytics-method="{% if fromClientList %}GET{% else %}POST{% endif %}">
+        <section class="crm-card crm-analytics">
+            <h2>Аналітика <span>за поточними фільтрами, разом з архівом</span></h2>
                          <div id="poAnalyticsLoading" class="text-center py-4 d-none">
                              <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
                              <span class="ms-2 text-muted small">Завантаження аналітики…</span>
@@ -179,13 +156,13 @@
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="isClosed=False">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Активні передзамовлення">
                                      <div class="oa-kpi-label">Не в архіві</div>
                                      <div class="oa-kpi-val" id="po-not-archived">—</div>
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="isClosed=True">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Передзамовлення, перенесені в архів">
                                      <div class="oa-kpi-label">У архіві</div>
                                      <div class="oa-kpi-val text-secondary" id="po-in-archive">—</div>
                                  </div>
@@ -203,7 +180,7 @@
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="userCreated у групі «client»">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Автор — клієнт">
                                      <div class="oa-kpi-label">Створено клієнтами</div>
                                      <div class="oa-kpi-val" id="po-created-by-clients">—</div>
                                  </div>
@@ -215,7 +192,7 @@
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Є хоча б одне пов'язане замовлення (for_preorder або M2M)">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Є хоча б одне пов'язане замовлення">
                                      <div class="oa-kpi-label">З пов'язаними замовленнями</div>
                                      <div class="oa-kpi-val text-info" id="po-with-orders">—</div>
                                  </div>
@@ -227,13 +204,13 @@
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Створено мною / з моєї ролі з заповненою dateSent">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Створено мною / з них із датою відправлення">
                                      <div class="oa-kpi-label">Створено / Дата відпр. (мною)</div>
                                      <div class="oa-kpi-val" id="po-created-datesent-me">—</div>
                                  </div>
                              </div>
                              <div class="col">
-                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Поле dateSent заповнене">
+                                 <div class="oa-kpi-cell rounded border bg-light px-2 py-1 h-100" title="Дата відправлення вказана">
                                      <div class="oa-kpi-label">З датою відправлення</div>
                                      <div class="oa-kpi-val" id="po-with-date-sent">—</div>
                                  </div>
@@ -277,7 +254,7 @@
                              <div class="col-12" id="poTopProductsWrap" hidden>
                                  <h6 class="text-muted small text-uppercase mb-2">Топ товарів за загальною кількістю одиниць</h6>
                                  <p class="text-muted small mb-2">
-                                     Сума <code>count_in_order</code> у рядках передзамовлення для поточної вибірки. До 50 на сервері; фільтр по категорії та кількості рядків.
+                                     Сума одиниць у рядках передзамовлення для поточної вибірки. До 50 на сервері; фільтр по категорії та кількості рядків.
                                  </p>
                                  <div class="d-flex flex-wrap gap-3 align-items-end mb-2">
                                      <div>
@@ -303,89 +280,46 @@
                              </div>
                          </div>
                          <p class="text-muted small mt-3 mb-0" id="po-extra-note"></p>
-                         </div>
-                     </div>
-                 </div>
-             </div>
-         </div>
-         
-         {% if request.user_agent.is_mobile %}
-         <div class="container w-100 d-flex align-items-center justify-content-between">
-             <div class="d-flex gap-2">
-                 <div id="xls_preorder_print_buttons">
-                     {% include 'partials/preorders/xls_preorders_print_buttons.html' %}
-                 </div>
-             </div>
-             
-             <div class="d-flex justify-content-end">
-                {% if request.user.isAllowToEditAndCreateActions %}
-                    <a href="{% url 'import_new_preorder_from_excel' %}" class="btn btn-outline-primary">
-                        <img src="{% static 'images/import_from_excel.png' %}" alt="Import" class="me-2" style="height: 20px;">
-                        Імпорт нових передзамовлень
-                    </a>
-                {% endif %}
-                 {% if isArchiveChoosed %}
-                     <button type="submit" class="btn btn-outline-primary">
-                         Сховати архів
-                     </button>
-                 {% else %}
-                     <button type="submit" class="btn btn-outline-primary" name="get_archive_preorders">
-                         Показати архів
-                     </button>
-                 {% endif %}
-             </div>
-         </div>
-         {% else %}
-         <div class="col d-flex justify-content-end" id="xls_preorder_print_buttons">
-             {% include 'partials/preorders/xls_preorders_print_buttons.html' %}
-         </div>
-         {% endif %}
-     </div>
+        </div>
+        </section>
+    </div>
 
-     {% if not request.user_agent.is_mobile %}
-     <div class="col d-flex justify-content-between">
-        {% if request.user.isAllowToEditAndCreateActions %}
-        <a href="{% url 'import_new_preorder_from_excel' %}" class="btn btn-sm btn-outline-secondary text-wrap" data-bs-toggle="tooltip" data-bs-placement="top" title="Створити нове передзамовлення з таблиці Excel">
-            <img src="{% static 'images/import_from_excel.png' %}" alt="Import" style="height: 24px;">
-          
-        </a>
-        {% endif %}
-         {% if isArchiveChoosed %}
-             <button type="submit" class="btn btn-outline-primary">
-                 Сховати архів
-             </button>
-         {% else %}
-             <button type="submit" class="btn btn-outline-primary" name="get_archive_preorders">
-                 Показати архів
-             </button>
-         {% endif %}
-     </div>
-     {% endif %}
+    {% if preorders_bulk_allowed %}
+    <div class="crm-bulk" id="preorders-bulk" hidden>
+        <div class="crm-bulk-group">
+            <button type="button" class="crm-btn crm-btn--quiet" id="preorders-select-all"><i class="bi bi-check2-square"></i>Виділити всі</button>
+            <div class="crm-bulk-buttons" id="preorders-bulk-buttons" hidden>
+                <button class="crm-btn" type="submit" name="print_choosed" title="Експорт в Excel"><i class="bi bi-file-earmark-excel"></i>Excel</button>
+                <button class="crm-btn" type="submit" name="print_choosed_and_status_updated" title="Експорт в Excel. Підтверджені передзамовлення отримають статус «Замовлено у виробника»"><i class="bi bi-truck"></i>Excel і «Замовлено у виробника»</button>
+                <span class="crm-bulk-sep" aria-hidden="true"></span>
+                <button class="crm-btn" type="submit" name="mark_as_delivery_completed" title="Позначити «Повністю поставлено»" data-confirm="Позначити вибрані передзамовлення як «Повністю поставлено»?"><i class="bi bi-check-circle"></i>Поставлено</button>
+                <button class="crm-btn" type="submit" name="set_is_closed" title="Перенести в архів" data-confirm="Перенести вибрані передзамовлення в архів?"><i class="bi bi-archive"></i>В архів</button>
+            </div>
+        </div>
+        <div class="crm-bulk-end" id="preorders-selection" hidden>
+            <span aria-live="polite" id="preorders-selection-count"></span>
+            <button type="button" class="crm-btn crm-btn--quiet" id="preorders-clear">Зняти вибір</button>
+        </div>
+    </div>
+    {% endif %}
 
-{% if orders.count == 0 %}
-    <h3>Передзамовлень ще немає!</h3>
-{% else %}
-    <div class="container" id="preorders-list">
-    {% include 'partials/preorders/preorders-list.html' %}
-</div>
-{% endif %}
+    <div id="preorders-refresh" hidden
+         hx-post="{% url 'preorders_list_refresh' %}"
+         hx-trigger="preorders:refresh, preordersChanged from:body"
+         hx-vals='{"page": "1"}'
+         hx-include="closest form"
+         hx-target="#preorders-list"
+         hx-swap="innerHTML"
+         hx-sync="this:replace"
+         hx-indicator="#preorders-list"></div>
 
- </form>
- <script>
-    function toggle_preorder_pinned_status(preorderId, is_pinned) {
-        console.log('Pin tapped for preorder:', preorderId, 'Setting pinned to:', is_pinned);
-        htmx.ajax('POST', `update-preorder-status-pinned/${preorderId}`, {
-            target: `#preorder_preview_cell${preorderId}`,
-            swap: 'outerHTML',
-            values: {
-                is_pinned: is_pinned
-            }
-        });
-    }
-    </script>
-    <script type="text/javascript">window.mytest = function() { var isValid = confirm('Ви хочете видалити запис ?');if (!isValid) { event.preventDefault();  alert("It wont delete. Yay!");}}</script>
+    <div id="preorders-list">
+        {% include 'partials/preorders/preorders_panel.html' %}
+    </div>
+</form>
 {% endblock %}
 {% block extra_js %}
+<script src="{% static 'js/preorders-list.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 <script src="{% static 'js/preorders-analytics-lazy.js' %}"></script>
 {% endblock %}

@@ -1,0 +1,59 @@
+{% extends 'supplies/base/base.html' %}
+{% load static %}{% load orders_collection %}
+{# Каркас кошиків замовлення, передзамовлення й броні. Кожен рядок таблиці має data-line-url і partials/cart/_qty.html. #}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/booked-supplies.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/cart-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/preorder-preview.css' %}" type="text/css">
+{% endblock %}
+{% block container_class %}container-fluid crm-page home-page go-page cart-page{% endblock %}
+{% block page_title %}{% endblock %}
+
+{% block content %}
+<div class="crm oc">
+    <header class="crm-head">
+        <div class="rh-main">
+            <div class="rh-title">
+                <a class="rh-back" href="{{ back_url }}" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>
+                <h1>{% block cart_title %}{% endblock %}</h1>
+            </div>
+            <div class="rh-sub">
+                {% if cart.place %}<p class="rh-org">{{ cart.place.name }}{% if cart.place.city_ref.name %}<span>, {{ cart.place.city_ref.name }}</span>{% endif %}</p>{% endif %}
+                <span class="rh-fact"><span>Створено</span><b>{{ cart.dateCreated|date:"d.m.Y" }}</b>
+                    {% if cart.userCreated %}<span class="oc-avatar" aria-hidden="true">{{ cart.userCreated|user_initials }}</span>{{ cart.userCreated|user_full_name }}{% endif %}</span>
+            </div>
+        </div>
+        <form method="post" class="crm-head-actions" onsubmit="return confirm('{% block delete_confirm %}Видалити кошик з усіма товарами?{% endblock %}')">
+            {% csrf_token %}
+            <button type="submit" name="delete" class="crm-btn bk-danger"><i class="bi bi-trash"></i>Видалити кошик</button>
+        </form>
+    </header>
+
+    {% for message in messages %}
+    <p class="go-error" role="alert"><i class="bi bi-exclamation-triangle"></i>{{ message }}</p>
+    {% endfor %}
+
+    <form method="post" id="cart-form" data-order-form data-badge="{% block badge_event %}{% endblock %}" data-back="{{ back_url }}" autocomplete="off">
+        {% csrf_token %}
+        <div class="home-table-wrap">
+            <table class="table home-stock cart-table">{% block cart_table %}{% endblock %}</table>
+        </div>
+        {% block cart_details %}{% endblock %}
+        <section class="go-bar" aria-label="Оформити">
+            <p class="go-total" aria-live="polite"><b id="go-total"></b><span id="cart-hint" class="ct-hint" hidden>Виберіть організацію</span></p>
+            {% block cart_fields %}{% include 'partials/orders/_order_bar_fields.html' with tomorrow=True %}{% endblock %}
+            <div class="go-actions">
+                {% block cart_buttons %}<button class="crm-btn go-primary" type="submit" name="save" id="go-create"><i class="bi bi-cart-plus"></i><span>Створити замовлення</span></button>{% endblock %}
+            </div>
+        </section>
+    </form>
+</div>
+{% block cart_modal %}{% endblock %}
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/cart-page.js' %}"></script><script src="{% static 'js/order-bar.js' %}"></script>{% endblock %}

@@ -1,0 +1,23 @@
+{% comment %}Вікно «товар»: зі складу (без order_lines) і з деталей замовлення (з партіями цього замовлення).{% endcomment %}
+<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">{{ generalSupp.name }}</h5>{% if generalSupp.category %}<p>{{ generalSupp.category.name }}</p>{% endif %}</div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+<div class="modal-body md-supply{% if not generalSupp.image %} md-supply--plain{% endif %}">
+    {% if generalSupp.image %}<a class="md-photo" href="{{ generalSupp.image.url }}" target="_blank" rel="noopener" title="Відкрити фото"><img src="{{ generalSupp.image.url }}" alt="{{ generalSupp.name }}" onerror="this.parentNode.textContent = 'Фото не завантажилось'"></a>{% endif %}
+    <dl class="md-facts">
+        <div><dt>REF</dt><dd>{{ generalSupp.ref|default:'—' }}</dd></div>
+        <div><dt>SMN код</dt><dd>{{ generalSupp.SMN_code|default:'—' }}</dd></div>
+        <div><dt>Пакування і тести</dt><dd>{{ generalSupp.package_and_tests|default:'—' }}</dd></div>
+    </dl>
+    {% if order %}
+    <section class="md-lots"><h6>Партії в замовленні №{{ order.id }}</h6>
+        {% if order_lines %}<div class="md-scroll"><table class="md-table">
+            <thead><tr><th scope="col">LOT</th><th scope="col" class="md-num">К-сть</th><th scope="col">Термін</th><th scope="col">Додано</th>{% if order.detail_has_preorder_lines %}<th scope="col">Передзамовлення</th>{% endif %}</tr></thead>
+            <tbody>{% for line in order_lines %}<tr>
+                <td>{{ line.lot|default:'—' }}</td><td class="md-num">{{ line.count_in_order }}</td>
+                <td>{% if line.date_expired %}<span class="order-detail-date--{% if line.date_is_good %}good{% elif line.date_is_today %}today{% else %}bad{% endif %}">{{ line.date_expired|date:'d.m.Y' }}</span>{% else %}—{% endif %}</td>
+                <td>{% if line.date_created %}{{ line.date_created|date:'d.m.Y' }}{% elif line.supply %}{{ line.supply.dateCreated|date:'d.m.Y' }}{% else %}—{% endif %}</td>
+                {% if order.detail_has_preorder_lines %}<td>{% if line.supply_in_preorder %}№{{ line.supply_in_preorder.supply_for_order.id }} від {{ line.supply_in_preorder.supply_for_order.dateCreated|date:'d.m.Y' }}{% else %}—{% endif %}</td>{% endif %}
+            </tr>{% endfor %}</tbody>
+        </table></div>{% else %}<p class="md-empty">Партій немає</p>{% endif %}
+    </section>
+    {% endif %}
+</div>

@@ -1,0 +1,27 @@
+{% if not city %}
+<label class="np-search"><span>Місто</span><input type="search" name="search" placeholder="Почніть вводити назву" autocomplete="off"{% if focus %} autofocus{% endif %} onkeydown="if (event.key === 'Enter') event.preventDefault()"
+    hx-post="{% url 'search-city-np' %}" hx-trigger="input changed delay:350ms, search" hx-target="#np-results"></label>
+<div id="np-results"></div>
+{% else %}
+<div class="np-chosen"><i class="bi bi-geo-alt" aria-hidden="true"></i><p>{{ city.settlementTypeDescription|default:'' }} <b>{{ city.name }}</b>{% if city.areaDescription %}<small>{{ city.areaDescription }} обл.</small>{% endif %}</p>
+    <button type="button" hx-post="{% url 'np-address-step' %}" hx-vals='{"step": "city"}' hx-target="#np-address">Змінити</button></div>
+<input type="hidden" name="np-cityref" value="{{ city.ref }}">
+{% if not address %}
+<label class="np-search"><span>{% if doors %}Вулиця{% else %}Відділення або поштомат{% endif %}</span><input type="search" name="search" placeholder="{% if doors %}Почніть вводити назву{% else %}Номер або вулиця{% endif %}" autocomplete="off"{% if focus %} autofocus{% endif %} onkeydown="if (event.key === 'Enter') event.preventDefault()"
+    hx-post="{% url 'search-address-np' %}" hx-trigger="{% if not doors %}load, {% endif %}input changed delay:450ms, search" hx-target="#np-results" hx-indicator="#np-results"></label>
+<div id="np-results"></div>
+{% else %}
+<div class="np-chosen"><i class="bi {% if doors %}bi-signpost{% else %}bi-building{% endif %}" aria-hidden="true"></i><p><b>{{ address.name }}</b></p>
+    <button type="button" hx-post="{% url 'np-address-step' %}" hx-target="#np-address">Змінити</button></div>
+<input type="hidden" name="np-streetRef" value="{{ address.ref }}">
+<input type="hidden" name="streetName" value="{{ address.name }}">
+{% if doors %}
+<div class="np-house">
+    <label><span>Будинок *</span><input type="text" name="streetNumber" maxlength="20" autocomplete="off"{% if focus %} autofocus{% endif %}></label>
+    <label><span>Квартира, офіс</span><input type="text" name="flatNumber" maxlength="20" autocomplete="off"></label>
+    <label class="np-note"><span>Коментар для курʼєра</span><input type="text" name="comment" maxlength="100" autocomplete="off"></label>
+</div>
+{% endif %}
+<button class="np-add" type="submit" name="add_address_NP" value="1"><i class="bi bi-plus-lg" aria-hidden="true"></i>Додати адресу</button>
+{% endif %}
+{% endif %}

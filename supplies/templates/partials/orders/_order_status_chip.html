@@ -1,0 +1,17 @@
+{% load myapp_extras %}{% load orders_collection %}{% comment %}
+Один чіп на стан: відправлено / прострочено / сьогодні / заплановано / в очікуванні.
+Дедлайн бачать лише працівники.
+{% endcomment %}
+{% if order.isComplete %}
+    <span class="oc-chip oc-chip--green" title="Відправлено{% if order.userSent %} — {{ order.userSent|user_full_name }}{% endif %}"><i class="bi bi-check-circle"></i>Відправлено{% if order.dateSent %} {{ order.dateSent|date:"d.m.Y" }}{% endif %}</span>
+{% elif order.dateToSend and request.user.is_staff or order.dateToSend and request.user|has_group:"empl" %}
+    {% if order.date_send_is_today %}
+        <span class="oc-chip oc-chip--red" title="В очікуванні. Дата відправки — сьогодні"><i class="bi bi-exclamation-circle"></i>Відправити сьогодні</span>
+    {% elif order.date_send_is_expired %}
+        <span class="oc-chip oc-chip--red" title="В очікуванні. Дата відправки минула"><i class="bi bi-exclamation-triangle"></i>Прострочено {{ order.dateToSend|date:"d.m.Y" }}</span>
+    {% else %}
+        <span class="oc-chip oc-chip--amber" title="В очікуванні. Запланована дата відправки"><i class="bi bi-clock"></i>Відправити до {{ order.dateToSend|date:"d.m.Y" }}</span>
+    {% endif %}
+{% else %}
+    <span class="oc-chip oc-chip--amber"><i class="bi bi-hourglass-split"></i>В очікуванні</span>
+{% endif %}

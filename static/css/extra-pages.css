@@ -1,0 +1,193 @@
+/* Додаткові сторінки: реєстри НП, сервісні записи, прилади, довідники й форми додавання.
+   Каркас — crm-page.css, кольори — .oc, таблиця — home-stock.css, кнопки — generate-order.css. */
+.crm-page .crm-btn.go-primary { border-color: var(--oc-accent); background: var(--oc-accent); color: #fff; }
+.crm-page .crm-btn.go-primary > i { color: inherit; }
+.crm-page .crm-btn.go-primary:hover:not(:disabled) { filter: brightness(1.15); }
+.ex-ok { border-color: #a9d8c1; background: var(--oc-green-soft); color: var(--oc-green); }
+.ex-empty { padding: 32px 12px; color: var(--oc-muted); text-align: center; }
+.ex-muted { color: var(--oc-muted); font-size: .84rem; }
+#ex-results { transition: opacity .15s ease; }
+#ex-results.htmx-request { opacity: .5; }
+#ex-form .crm-select { max-width: 330px; }
+#ex-form .crm-select select { min-width: 0; flex: 1; text-overflow: ellipsis; }
+
+/* ---------- таблиці ---------- */
+.ex-table > thead > tr > th { text-align: left; }
+.ex-table td { text-align: left; overflow-wrap: anywhere; }
+.ex-table b { font-weight: 600; }
+.ex-table small { display: block; color: var(--oc-muted); font-size: .78rem; line-height: 1.3; }
+.ex-table .ex-date { width: 104px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ex-table .ex-act { width: 56px; text-align: center; }
+.ex-table .ex-user { width: 150px; white-space: nowrap; }
+.ex-table .ex-user .oc-avatar { margin-right: 6px; }
+.ex-table .ex-client { width: 30%; }
+.ex-table .ex-note { max-width: 760px; padding-block: 7px !important; line-height: 1.45; white-space: pre-line; }
+.ex-table:not(.ex-table--devices):not(.ex-table--dir) > tbody > tr > td { padding-top: 7px; padding-bottom: 7px; vertical-align: top; }
+.ex-table .ex-serial { font-variant-numeric: tabular-nums; }
+.ex-table--devices .ex-client { width: 36%; }
+.ex-table--devices .ex-date { width: 120px; }
+.ex-table .oc-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--oc-muted); }
+.ex-table .oc-iconbtn:hover { background: var(--oc-accent-soft); color: var(--oc-accent); }
+.ex-table .oc-iconbtn:focus-visible { outline: 2px solid var(--oc-accent); }
+.ex-photo { text-align: center; }
+.ex-photo img { max-width: 100%; max-height: 72vh; border-radius: 6px; }
+
+/* ---------- реєстри НП ---------- */
+.ex-regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr)); gap: 12px; }
+.ex-reg { display: flex; flex-direction: column; min-width: 0; padding: 11px 13px 10px; border: 1px solid var(--oc-line); border-radius: 10px; background: #fff; }
+.ex-reg header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ex-reg h2 { margin: 0; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ex-reg header div span { color: var(--oc-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+/* номер під штрихами вже є в заголовку, тож зайвий низ картинки обрізано, а штрихи більші для сканера */
+.ex-reg > img { display: block; width: 280px; max-width: 100%; height: 152px; margin: 2px auto 8px; object-fit: cover; object-position: 50% 0; border-radius: 0; }
+.ex-reg h3 { margin: 0; padding-top: 8px; border-top: 1px solid var(--oc-line-soft); color: var(--oc-muted); font-size: .82rem; font-weight: 600; }
+.ex-reg h3 b { color: var(--oc-ink); }
+.ex-reg ul { margin: 4px 0 0; padding: 0; list-style: none; max-height: 190px; overflow-y: auto; font-size: .84rem; }
+.ex-reg li { display: flex; gap: 8px; padding: 2px 0; line-height: 1.35; }
+.ex-reg li a, .ex-reg li b { flex: none; width: 58px; color: var(--oc-accent); font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; }
+.ex-reg li a:hover { text-decoration: underline; }
+.ex-reg li span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- форми ---------- */
+.ex-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; max-width: 860px; padding: 16px; }
+.ex-form > * { margin: 0; }
+.ex-field { min-width: 0; border: 0; padding: 0; }
+.ex-field--wide, .ex-actions { grid-column: 1 / -1; }
+.ex-field > label:not(.ex-check), .ex-pick legend { display: block; float: none; margin: 0 0 4px; color: var(--oc-muted); font-size: .84rem; font-weight: 600; }
+.ex-field label > i, .ex-pick legend > i { margin-left: 3px; color: var(--oc-red); font-style: normal; }
+.ex-field > input:not([type="checkbox"]), .ex-field > select, .ex-field > textarea, .ex-delete input { width: 100%; min-height: 38px; padding: 6px 11px; border: 1px solid var(--oc-line); border-radius: 8px; background-color: #fff; color: var(--oc-ink); font-size: .9rem; }
+.ex-field > textarea { min-height: 150px; line-height: 1.5; resize: vertical; }
+.ex-field > input[type="file"] { padding: 5px; }
+.ex-field > input::file-selector-button { margin-right: 10px; padding: 3px 10px; border: 0; border-radius: 6px; background: var(--oc-accent-soft); color: var(--oc-accent); font-weight: 600; }
+.ex-field > :is(input, select, textarea):focus, .ex-delete input:focus { outline: 0; border-color: var(--oc-accent); box-shadow: 0 0 0 3px var(--oc-accent-soft); }
+.ex-field.is-bad > :is(input, select, textarea), .ex-field.is-bad .ex-options { border-color: var(--oc-red); }
+.ex-field small, .ex-same small { display: block; margin-top: 4px; color: var(--oc-muted); font-size: .79rem; }
+.ex-err { margin: 4px 0 0; color: var(--oc-red); font-size: .82rem; font-weight: 600; }
+.ex-check { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: .88rem; cursor: pointer; }
+.ex-check input, .ex-option input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--oc-accent); }
+.ex-pass { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: -4px; }
+.ex-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.ex-pick legend output { margin-left: 8px; color: var(--oc-accent); font-weight: 600; }
+.ex-pick .crm-search { max-width: none; margin-bottom: 6px; }
+.ex-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 0 10px; max-height: 264px; padding: 5px; overflow-y: auto; border: 1px solid var(--oc-line); border-radius: 8px; }
+legend + .ex-options { max-height: none; }
+.ex-options p { margin: 0; padding: 8px; color: var(--oc-muted); font-size: .84rem; }
+.ex-option { display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px; font-size: .84rem; line-height: 1.3; cursor: pointer; }
+.ex-option span { min-width: 0; overflow-wrap: anywhere; }
+.ex-option:hover { background: #f1f4f9; }
+.ex-option:has(input:checked) { background: var(--oc-accent-soft); color: var(--oc-accent); font-weight: 600; }
+.ex-option:has(input:focus-visible) { outline: 2px solid var(--oc-accent); }
+
+.ex-same { padding: 10px 12px; border: 1px solid #ecc98f; border-radius: 8px; background: var(--oc-amber-soft); font-size: .86rem; }
+.ex-same p { margin: 0 0 6px; }
+.ex-same p i { margin-right: 6px; color: var(--oc-amber); }
+.ex-same ul { margin: 0 0 8px; padding-left: 20px; }
+.ex-same li span { display: block; color: var(--oc-muted); font-size: .8rem; }
+
+/* ---------- довідники ---------- */
+.ex-dir { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 16px; }
+.ex-dir-add { order: 2; }
+.ex-dir-list > .crm-search { display: block; margin-bottom: 4px; }
+.ex-table--dir > tbody > tr > td { padding-top: 3px; padding-bottom: 3px; }
+.ex-table--dir > thead > tr > .ex-count { white-space: normal; text-align: center; line-height: 1.2; }
+.ex-table--dir .ex-count { width: 15%; text-align: center; font-variant-numeric: tabular-nums; }
+.ex-table--dir .ex-count a { color: var(--oc-accent); font-weight: 600; text-decoration: none; }
+.ex-table--dir .ex-count a:hover { text-decoration: underline; }
+.ex-dirname form { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; }
+.ex-dirname input[type="text"] { flex: 1; min-width: 0; height: 29px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--oc-ink); font-size: inherit; font-weight: 600; }
+.ex-dirname input[type="text"]:hover { border-color: var(--oc-line); }
+.ex-dirname input[type="text"]:focus { outline: 0; border-color: var(--oc-accent); background: #fff; }
+.ex-dirname input.is-bad { border-color: var(--oc-red) !important; }
+.ex-dirname .ex-err { flex-basis: 100%; margin: 0; }
+.ex-dirname .oc-iconbtn { background: var(--oc-accent); color: #fff; }
+.ex-dirname .oc-iconbtn:hover { background: var(--oc-accent); color: #fff; filter: brightness(1.15); }
+.ex-table .ex-act .oc-iconbtn[data-delete]:hover { background: var(--oc-red-soft); color: var(--oc-red); }
+@keyframes ex-saved { from { background: #cdeedd; } }
+.ex-saved > td { animation: ex-saved 1.4s ease-out; }
+.ex-delete { font-size: .9rem; }
+.ex-delete p { margin: 0 0 8px; }
+.ex-delete label { display: block; }
+.ex-delete input { margin-top: 6px; }
+
+/* ---------- налаштування ---------- */
+.st { max-width: 860px; }
+.st-card > h2, .np-card > h2 { margin: 0; font-size: .95rem; font-weight: 700; }
+.st-card > h2 { display: flex; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--oc-line); }
+.st-card output { color: var(--oc-green); font-size: .82rem; font-weight: 600; }
+.st-card > .go-error { margin: 0 16px 14px; }
+.st-row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; color: var(--oc-ink); text-decoration: none; }
+.st-row + .st-row { border-top: 1px solid var(--oc-line-soft); }
+.st-row > :first-child { flex: 1; min-width: 0; margin: 0; }
+.st-row label { cursor: pointer; }
+.st-row b { display: block; font-size: .9rem; font-weight: 600; }
+.st-row small { display: block; margin-top: 1px; color: var(--oc-muted); font-size: .82rem; line-height: 1.4; }
+.st-row .form-switch { min-height: 0; margin: 0; padding: 0; }
+.st-row .form-check-input { float: none; width: 40px; height: 22px; margin: 0; cursor: pointer; }
+.st-row .form-check-input:checked { border-color: var(--oc-accent); background-color: var(--oc-accent); }
+.st-row .form-check-input:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
+.st-row > .bi { color: var(--oc-muted); font-size: .8rem; }
+a.st-row:hover { background: #f6f8fb; color: var(--oc-ink); }
+a.st-row:last-child { border-radius: 0 0 10px 10px; }
+a.st-row:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: -2px; }
+.ex-table.ex-table--np:not(.ex-table--devices):not(.ex-table--dir) > tbody > tr > td { vertical-align: middle; }
+.ex-table--np .ex-phone { width: 170px; font-variant-numeric: tabular-nums; }
+.ex-table--np .ex-choose { width: 130px; text-align: right; }
+.ex-table--np .np-city { width: 26%; }
+.ex-dir--np { grid-template-columns: minmax(0, 1fr) 400px; }
+.np-card { display: grid; gap: 12px; padding: 14px 16px 16px; }
+.np-cities { display: flex; align-items: center; gap: 12px; }
+.np-cities p { flex: 1; margin: 0; }
+
+/* ---------- редагування клієнта ---------- */
+.ce > .ex-form { max-width: none; }
+.ce > .ex-form .ex-field--wide .ex-check { width: auto; }
+.ce-title { grid-column: 1 / -1; margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--oc-line); font-size: .95rem; font-weight: 700; }
+.ce-code > div { display: flex; gap: 8px; }
+.ce-code input { width: 170px; height: 38px; padding: 6px 11px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ce-code input[readonly] { background: var(--oc-grey-soft); }
+.ce-code input:focus { outline: 0; border-color: var(--oc-accent); box-shadow: 0 0 0 3px var(--oc-accent-soft); }
+.ce-code.is-bad input { border-color: var(--oc-red); }
+.ce-code .crm-btn { height: 38px; }
+.ex-field small.ce-warn { color: var(--oc-amber); font-weight: 600; }
+#ce-address, .ce-worker { min-width: 0; }
+.ce-add { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--oc-accent); font-size: .84rem; font-weight: 600; }
+.ce-add i { margin-right: 5px; }
+.ce-add:hover { text-decoration: underline; }
+.ce-add:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 3px; border-radius: 3px; }
+.np-add:disabled { opacity: .5; }
+
+@media (max-width: 991.98px) {
+    .ex-dir, .ex-dir--np { grid-template-columns: minmax(0, 1fr); }
+    .ex-dir-add { order: 0; max-width: none; }
+}
+@media (max-width: 767.98px) {
+    .ex-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+    .ex-field > :is(input, select, textarea), .ex-delete input, .ex-dirname input[type="text"], .ce-code input { font-size: 16px !important; }
+    .ex-option { padding-block: 8px; }
+    .ex-actions .crm-btn { flex: 1; height: 42px; justify-content: center; }
+    #ex-form .crm-select { max-width: none; }
+    /* рядок таблиці стає карткою */
+    .ex-table > thead { display: none; }
+    .ex-table, .ex-table > tbody { display: block; }
+    .ex-table > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; height: auto; padding: 9px 2px; border-bottom: 1px solid var(--oc-line); }
+    .ex-table > tbody > tr > td { width: auto !important; max-width: none; padding: 0 !important; border: 0; }
+    .ex-table > tbody > tr > td:empty { display: none; }
+    .ex-table .ex-date small { display: inline; margin-left: 8px; }
+    .ex-table .ex-client, .ex-table .ex-note { flex: 1 1 100%; }
+    .ex-table .ex-user { order: 1; }
+    .ex-table .ex-act { order: 2; margin-left: auto; }
+    .ex-table--devices .ex-device { flex: 1; }
+    .ex-table--devices .ex-client { order: 1; }
+    .ex-table--devices .ex-city, .ex-table--devices .ex-date { order: 1; color: var(--oc-muted); }
+    .ex-table--devices .ex-act { order: 0; }
+    .ex-table .ex-dirname { flex: 1 1 calc(100% - 60px); }
+    .ex-table--dir .ex-act { order: 0; }
+    .ex-table--np .np-city { flex: 1 1 100%; }
+    .ex-table--np .ex-person { flex: 1 1 calc(100% - 60px); }
+    .ex-table--np .ex-act { order: 0; }
+    .ex-table--np .ex-choose { margin-left: auto; }
+    .ex-table--dir .ex-count { order: 1; font-size: .8rem; }
+    .ex-table--dir .ex-count::before { content: attr(data-label) ' '; color: var(--oc-muted); }
+}
+@media (prefers-reduced-motion: reduce) { .ex-saved > td { animation: none; } }

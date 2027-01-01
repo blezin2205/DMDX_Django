@@ -1,0 +1,116 @@
+/* Усі вікна застосунку: шапка, тіло з прокруткою, кнопки внизу. Підключено в base.html.
+   Кольори — .oc, кнопки — .crm-btn, поля — .ex-field. Ширина: звичайна, md-lg, md-xl. */
+.modal-content { --md-line: #dde3ec; border: 0; border-radius: 12px; box-shadow: 0 20px 60px rgba(16, 32, 54, .28); color: #16202c; }
+.modal-header { align-items: flex-start; gap: 12px; padding: 13px 16px 11px; border-bottom-color: var(--md-line); }
+.modal-header > div { min-width: 0; }
+.modal-title { margin: 0; font-size: 1.02rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.modal-header p { margin: 1px 0 0; color: #5f7085; font-size: .84rem; line-height: 1.35; overflow-wrap: anywhere; }
+.modal-header .btn-close { flex: none; margin: -4px -4px -4px auto; }
+.modal-footer { gap: 8px; padding: 10px 16px; border-top-color: var(--md-line); }
+.modal-footer > * { margin: 0; }
+.modal .crm-btn.go-primary { order: 1; border-color: #10407a; background: #10407a; color: #fff; }
+.modal .crm-btn.go-primary > i { color: inherit; }
+.modal .crm-btn.go-primary:hover:not(:disabled) { filter: brightness(1.15); }
+.modal .md-delete { order: -1; margin-right: auto; color: #b3281e; }
+.modal .md-delete > i { color: inherit; }
+.modal .md-delete:hover { border-color: #b3281e; background: #fce7e4; }
+#addNewLotModal form { display: contents; }
+
+.md-wait { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 170px; color: #5f7085; font-size: .9rem; }
+.md-wait .spinner-border { width: 1.5rem; height: 1.5rem; border-width: .18em; color: #10407a; }
+.md-error { margin: 0 0 12px; padding: 8px 12px; border: 1px solid #b3281e; border-radius: 8px; background: #fce7e4; color: #b3281e; font-size: .86rem; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.modal-body.p-0 > div > .md-error, #npModalContent > div > .md-error { margin: 16px; }
+.md-empty { margin: 0; padding: 22px 12px; color: #5f7085; text-align: center; }
+.md-note { margin: 0; color: #5f7085; font-size: .82rem; line-height: 1.45; }
+
+/* форма */
+.md-form { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 12px 14px; }
+.md-form > .md-error, .md-form > h6, .md-form > .md-note, .md-np { grid-column: 1 / -1; margin-bottom: 0; }
+.md-form > h6 { margin: 4px 0 -4px; padding-top: 13px; border-top: 1px solid var(--md-line); font-size: .9rem; font-weight: 700; }
+.md-form .ex-pass, .md-form > .ex-field:has(> textarea) { grid-column: 1 / -1; }
+.md-form .ex-field { overflow-wrap: anywhere; font-size: .86rem; }
+.md-np { display: grid; gap: 7px; min-width: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--md-line); }
+.md-np legend { float: left; margin: 0; font-size: .9rem; font-weight: 700; }
+.md-np small { color: #5f7085; font-size: .79rem; }
+
+/* таблиці */
+.md-scroll { overflow-x: auto; }
+.md-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.md-table th { padding: 6px 8px; border-bottom: 1px solid var(--md-line); color: #5f7085; font-size: .8rem; font-weight: 600; text-align: left; white-space: nowrap; }
+.md-table td { padding: 7px 8px; border-bottom: 1px solid #e9eef4; vertical-align: top; }
+.md-table tbody:last-child tr:last-child td { border-bottom: 0; }
+.md-table a { color: #10407a; font-weight: 600; text-decoration: none; }
+.md-table a:hover { text-decoration: underline; }
+.md-table small { display: block; color: #5f7085; font-size: .8rem; line-height: 1.35; }
+.md-table .md-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* товар */
+.md-supply { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-content: start; gap: 16px 20px; }
+.md-supply--plain { grid-template-columns: minmax(0, 1fr); }
+.md-photo { display: grid; place-items: center; min-height: 200px; border: 1px solid var(--md-line); border-radius: 10px; color: #5f7085; font-size: .84rem; text-decoration: none; }
+.md-photo img { max-width: 100%; max-height: 300px; border-radius: 9px; object-fit: contain; }
+.md-facts { align-self: start; margin: 0; }
+.md-facts > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid #e9eef4; font-size: .9rem; }
+.md-facts dt { color: #5f7085; font-weight: 500; }
+.md-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.md-lots { grid-column: 1 / -1; min-width: 0; }
+.md-lots h6 { margin: 0 0 4px; font-size: .9rem; font-weight: 700; }
+
+/* вибір передзамовлення */
+.md-choices { display: grid; gap: 6px; }
+.md-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 11px; margin: 0; padding: 9px 11px; border: 1px solid var(--md-line); border-radius: 9px; cursor: pointer; }
+.md-choice:hover { background: #f6f8fb; }
+.md-choice:has(input:checked) { border-color: #10407a; background: #e4ecf8; }
+.md-choice input { width: 17px; height: 17px; margin: 0; accent-color: #10407a; }
+.md-choice b { font-size: .92rem; }
+.md-choice small { display: -webkit-box; overflow: hidden; color: #5f7085; font-size: .82rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.md-choice .oc-chip { margin-left: 6px; }
+
+/* накладна НП */
+#npModalContent { display: flex; flex-direction: column; min-height: 0; }
+#npModalContent > form { display: contents; }
+.np-place { grid-column: 1 / -1; display: grid; grid-template-columns: 64px repeat(4, minmax(0, 1fr)) 34px; align-items: end; gap: 8px 10px; }
+.np-place > b { align-self: center; padding-top: 18px; font-size: .84rem; }
+.np-place .oc-iconbtn { height: 38px; }
+.np-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.np-help { grid-column: 1 / -1; font-size: .84rem; }
+.np-help summary { color: #10407a; font-weight: 600; cursor: pointer; }
+.np-help ul { margin: 8px 0 0; padding-left: 20px; color: #45566b; line-height: 1.5; }
+
+/* зображення на весь розмір */
+.md-image { text-align: center; }
+.md-image img { max-width: 100%; max-height: 72vh; border-radius: 6px; }
+
+@media (min-width: 576px) { .modal-dialog.md-lg { max-width: min(760px, calc(100vw - 2rem)); } }
+@media (min-width: 768px) { .modal-dialog.md-xl { max-width: min(980px, calc(100vw - 2rem)); } }
+@media (max-width: 767.98px) {
+    .md-supply { grid-template-columns: minmax(0, 1fr); }
+    .np-place { grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 1px solid #e9eef4; }
+    .np-place > b { padding: 0; }
+    .np-place > b:not(:has(+ .oc-iconbtn)) { grid-column: 1 / -1; }
+    .np-place .oc-iconbtn { justify-self: end; height: 30px; }
+}
+@media (max-width: 575.98px) {
+    .modal-fullscreen-sm-down .modal-content { border-radius: 0; }
+    .md-form { grid-template-columns: minmax(0, 1fr); }
+    .modal-footer .crm-btn { flex: 1; height: 42px; justify-content: center; }
+    .modal-footer .md-delete { flex: none; }
+    .md-facts > div { grid-template-columns: 120px minmax(0, 1fr); }
+}
+
+/* накладна: попередження про вже створені */
+.np-existing { grid-column: 1 / -1; padding: 9px 12px; border: 1px solid #ecc98b; border-radius: 8px; background: #fdf3e0; color: #7a4a00; font-size: .86rem; }
+.np-existing ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* видалення замовлень і накладних */
+.od-warning { margin-bottom: 12px; padding: 10px 13px; border: 1px solid #e5a9a3; border-radius: 8px; background: #fdf1ef; color: #7d1d15; font-size: .88rem; line-height: 1.45; }
+.od-warning ul { margin: 4px 0 0; padding-left: 18px; }
+.od-skipped { margin-bottom: 10px; }
+.od-table .od-waybill + .od-waybill { margin-top: 5px; }
+.od-table .is-skipped { color: #5f7085; }
+.od-result { width: 32%; overflow-wrap: anywhere; }
+.od-result.is-done { color: #1b7a4b; font-weight: 600; }
+.od-result.is-failed { color: #b3281e; font-weight: 600; }
+.modal .crm-btn.od-confirm { border-color: #b3281e; background: #b3281e; color: #fff; }
+.modal .crm-btn.od-confirm > i { color: inherit; }
+.modal .crm-btn.od-confirm:hover:not(:disabled) { filter: brightness(1.12); }

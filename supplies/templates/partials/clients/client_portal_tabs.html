@@ -1,10 +1,8 @@
-{# Таби клієнтського порталу (без статистики товарів). Потрібні в контексті: booked_list_exist; прапорці активної сторінки: isAll, isBooked або isBookedList, isAnalytics. #}
-<div class="btn-group my-3 home-view-switch" role="group" aria-label="Розділи для клієнта">
-    <a href="{% url 'home' %}" class="btn home-view-btn {% if isAll %} active {% endif %}" {% if isAll %}aria-current="page"{% endif %}>Всі</a>
-    {% if request.user.get_user_place_id != "NO EXIST" %}
-        {% if booked_list_exist or isBookedList or isBooked %}
-        <a href="{% url 'booked_sups_list_for_client' request.user.get_user_place_id %}" class="btn home-view-btn {% if isBooked or isBookedList %} active {% endif %}">Список заброньованих товарів</a>
-        {% endif %}
-    {% endif %}
-    <a href="{% url 'analytics_preorders_list_for_client' %}" class="btn home-view-btn {% if isAnalytics %} active {% endif %}">Аналітика передзамовлень</a>
-</div>
+{% comment %}Розділи клієнта в шапці сторінки. Активний — за isAll / isBookedList / isAnalytics; «Заброньовані» видно, коли є бронь (booked_list_exist).{% endcomment %}
+<nav class="btn-group home-view-switch" aria-label="Розділи для клієнта">
+    <a href="{% url 'home' %}" class="btn home-view-btn{% if isAll %} active{% endif %}"{% if isAll %} aria-current="page"{% endif %}>Товари</a>
+    {% if booked_list_exist or isBookedList %}{% with place_id=request.user.get_user_place_id %}{% if place_id != "NO EXIST" %}
+    <a href="{% url 'booked_sups_list_for_client' place_id %}" class="btn home-view-btn{% if isBookedList %} active{% endif %}"{% if isBookedList %} aria-current="page"{% endif %}>Заброньовані</a>
+    {% endif %}{% endwith %}{% endif %}
+    <a href="{% url 'analytics_preorders_list_for_client' %}" class="btn home-view-btn{% if isAnalytics %} active{% endif %}"{% if isAnalytics %} aria-current="page"{% endif %}>Аналітика</a>
+</nav>

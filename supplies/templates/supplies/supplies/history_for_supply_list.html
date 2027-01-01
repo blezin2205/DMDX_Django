@@ -24,7 +24,7 @@
                 <input type="search"
                        id="supplyHistoryPlaceFilter"
                        class="supply-history-search-input"
-                       placeholder="Пошук за організацією або містом..."
+                       placeholder="Пошук за організацією або містом"
                        autocomplete="off"
                        autocorrect="off"
                        autocapitalize="off"
@@ -39,17 +39,17 @@
         {% if supplies %}
         <section class="supply-history-section">
             <div class="supply-history-section-head">
-                <span class="supply-history-section-title">В замовленнях</span>
-                <span class="supply-history-badge supply-history-row-count" data-total="{{ supplies|length }}">{{ supplies|length }} записів</span>
+                <span class="supply-history-section-title">У замовленнях</span>
+                <span class="supply-history-badge supply-history-row-count" data-total="{{ supplies|length }}">{{ supplies|length }}</span>
                 <span class="supply-history-badge supply-history-badge--muted">{{ total_count_in_orders|default:0 }} шт.</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm supply-history-table mb-0">
+            <div class="md-scroll">
+                <table class="md-table supply-history-table">
                     <thead>
                         <tr>
                             <th>Для</th>
                             <th>LOT</th>
-                            <th class="text-end">К-ть</th>
+                            <th class="md-num">К-ть</th>
                             <th>Термін</th>
                             <th>Замовлення</th>
                         </tr>
@@ -59,14 +59,14 @@
                         <tr class="order-row supply-history-data-row{% if forloop.counter > 10 %} extra-order-row is-collapsed{% endif %}"
                             data-place-text="{{ el.supply_for_order.place.name|lower }}, {{ el.supply_for_order.place.city_ref.name|lower }}">
                             <td class="supply-history-place">
-                                <a href="{% url 'orderDetail' order_id=el.supply_for_order.id sup_id=el.id %}?next={{ request.get_full_path|urlencode }}"
+                                <a href="{% url 'orderDetail' order_id=el.supply_for_order.id sup_id=el.id %}?next={{ back_url|urlencode }}"
                                    class="supply-history-link{% if not el.supply_for_order.isComplete %} supply-history-link--open{% endif %}">
                                     №{{ el.supply_for_order.id }}
                                 </a>
                                 <span class="supply-history-place-name">{{ el.supply_for_order.place.name }}, {{ el.supply_for_order.place.city_ref.name }}</span>
                             </td>
                             <td>{% if el.lot is not none %}{{ el.lot }}{% else %}—{% endif %}</td>
-                            <td class="text-end">{{ el.count_in_order }}</td>
+                            <td class="md-num">{{ el.count_in_order }}</td>
                             <td>
                                 <span class="supply-history-date supply-history-date--{% if el.date_is_good %}good{% elif el.date_is_today %}today{% else %}bad{% endif %}">
                                     {{ el.date_expired|date:"d.m.Y" }}
@@ -80,7 +80,7 @@
             </div>
             {% if supplies|length > 10 %}
             <div class="supply-history-toggle-wrap">
-                <button class="btn btn-outline-secondary btn-sm supply-history-toggle-btn" type="button" data-target="extra-order-row">Показати всі</button>
+                <button class="crm-btn supply-history-toggle-btn" type="button" data-target="extra-order-row">Показати всі</button>
             </div>
             {% endif %}
         </section>
@@ -89,17 +89,17 @@
         {% if in_booked_sup %}
         <section class="supply-history-section">
             <div class="supply-history-section-head">
-                <span class="supply-history-section-title">В броньованих</span>
-                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_booked_sup|length }}">{{ in_booked_sup|length }} записів</span>
+                <span class="supply-history-section-title">У броні</span>
+                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_booked_sup|length }}">{{ in_booked_sup|length }}</span>
                 <span class="supply-history-badge supply-history-badge--muted">{{ total_count_in_booked_sup|default:0 }} шт.</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm supply-history-table mb-0">
+            <div class="md-scroll">
+                <table class="md-table supply-history-table">
                     <thead>
                         <tr>
                             <th>Для</th>
                             <th>LOT</th>
-                            <th class="text-end">К-ть</th>
+                            <th class="md-num">К-ть</th>
                             <th>Термін</th>
                             <th>Заброньовано</th>
                         </tr>
@@ -112,7 +112,7 @@
                                 <span class="supply-history-place-name">{{ el.supply_for_place.name }}, {{ el.supply_for_place.city_ref.name }}</span>
                             </td>
                             <td>{% if el.lot is not none %}{{ el.lot }}{% else %}—{% endif %}</td>
-                            <td class="text-end">{{ el.count_in_order }}</td>
+                            <td class="md-num">{{ el.count_in_order }}</td>
                             <td>
                                 {% if el.supply.expiredDate %}
                                     <span class="supply-history-date supply-history-date--good">{{ el.supply.expiredDate|date:"d.m.Y" }}</span>
@@ -128,7 +128,7 @@
             </div>
             {% if in_booked_sup|length > 10 %}
             <div class="supply-history-toggle-wrap">
-                <button class="btn btn-outline-secondary btn-sm supply-history-toggle-btn" type="button" data-target="extra-booked-row">Показати всі</button>
+                <button class="crm-btn supply-history-toggle-btn" type="button" data-target="extra-booked-row">Показати всі</button>
             </div>
             {% endif %}
         </section>
@@ -137,18 +137,18 @@
         {% if in_preorders %}
         <section class="supply-history-section">
             <div class="supply-history-section-head">
-                <span class="supply-history-section-title">В передзамовленнях</span>
-                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_preorders|length }}">{{ in_preorders|length }} записів</span>
+                <span class="supply-history-section-title">У передзамовленнях</span>
+                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_preorders|length }}">{{ in_preorders|length }}</span>
                 <span class="supply-history-badge supply-history-badge--muted">{{ total_count_in_preorders|default:0 }} шт.</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm supply-history-table mb-0">
+            <div class="md-scroll">
+                <table class="md-table supply-history-table">
                     <thead>
                         <tr>
                             <th>Для</th>
-                            <th class="text-end">Замовлено</th>
-                            <th class="text-end">Поставлено</th>
-                            <th class="text-end">Борг</th>
+                            <th class="md-num">Замовлено</th>
+                            <th class="md-num">Поставлено</th>
+                            <th class="md-num">Борг</th>
                             <th>Дата</th>
                         </tr>
                     </thead>
@@ -157,27 +157,27 @@
                         <tr class="preorder-row supply-history-data-row{% if forloop.counter > 10 %} extra-preorder-row is-collapsed{% endif %}"
                             data-place-text="{{ el.supply_for_order.place.name|lower }}, {{ el.supply_for_order.place.city_ref.name|lower }}">
                             <td class="supply-history-place">
-                                <a href="{% url 'preorderDetail' el.supply_for_order.id %}?next={{ request.get_full_path }}" class="supply-history-link">
+                                <a href="{% url 'preorderDetail' el.supply_for_order.id %}?next={{ back_url|urlencode }}" class="supply-history-link">
                                     №{{ el.supply_for_order.id }}
                                 </a>
                                 {% if el.supply_for_order.state_of_delivery == 'Complete' %}
-                                    <span class="supply-history-status supply-history-status--complete">(Повністю поставлено)</span>
+                                    <span class="oc-chip oc-chip--green">Повністю поставлено</span>
                                 {% elif el.supply_for_order.state_of_delivery == 'Complete_Handle' %}
-                                    <span class="supply-history-status supply-history-status--complete">(Повністю поставлено(Закрито вручну))</span>
+                                    <span class="oc-chip oc-chip--green">Повністю поставлено, закрито вручну</span>
                                 {% elif el.supply_for_order.state_of_delivery == 'Partial' %}
-                                    <span class="supply-history-status supply-history-status--partial">(Частково поставлено)</span>
+                                    <span class="oc-chip oc-chip--info">Частково поставлено</span>
                                 {% elif el.supply_for_order.state_of_delivery == 'awaiting_from_customer' %}
-                                    <span class="supply-history-status supply-history-status--awaiting">(Формується замовником)</span>
+                                    <span class="oc-chip oc-chip--amber">Формується замовником</span>
                                 {% elif el.supply_for_order.state_of_delivery == 'accepted_by_customer' %}
-                                    <span class="supply-history-status supply-history-status--partial">(Підтверджено замовником)</span>
+                                    <span class="oc-chip oc-chip--info">Підтверджено замовником</span>
                                 {% elif el.supply_for_order.state_of_delivery == 'Awaiting' %}
-                                    <span class="supply-history-status supply-history-status--awaiting">(Замовлено у виробника)</span>
+                                    <span class="oc-chip oc-chip--amber">Замовлено у виробника</span>
                                 {% endif %}
                                 <span class="supply-history-place-name">{{ el.supply_for_order.place.name }}, {{ el.supply_for_order.place.city_ref.name }}</span>
                             </td>
-                            <td class="text-end">{{ el.count_in_order }}</td>
-                            <td class="text-end">{{ el.count_in_order_current }}</td>
-                            <td class="text-end">{{ el.count_in_order|sub:el.count_in_order_current }}</td>
+                            <td class="md-num">{{ el.count_in_order }}</td>
+                            <td class="md-num">{{ el.count_in_order_current }}</td>
+                            <td class="md-num">{{ el.count_in_order|sub:el.count_in_order_current }}</td>
                             <td>{{ el.supply_for_order.dateCreated|date:"d.m.Y" }}</td>
                         </tr>
                         {% endfor %}
@@ -186,7 +186,7 @@
             </div>
             {% if in_preorders|length > 10 %}
             <div class="supply-history-toggle-wrap">
-                <button class="btn btn-outline-secondary btn-sm supply-history-toggle-btn" type="button" data-target="extra-preorder-row">Показати всі</button>
+                <button class="crm-btn supply-history-toggle-btn" type="button" data-target="extra-preorder-row">Показати всі</button>
             </div>
             {% endif %}
         </section>
@@ -195,17 +195,17 @@
         {% if in_deliveries %}
         <section class="supply-history-section">
             <div class="supply-history-section-head">
-                <span class="supply-history-section-title">В поставках</span>
-                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_deliveries|length }}">{{ in_deliveries|length }} записів</span>
+                <span class="supply-history-section-title">У поставках</span>
+                <span class="supply-history-badge supply-history-row-count" data-total="{{ in_deliveries|length }}">{{ in_deliveries|length }}</span>
                 <span class="supply-history-badge supply-history-badge--muted">{{ total_count_in_deliveries|default:0 }} шт.</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm supply-history-table mb-0">
+            <div class="md-scroll">
+                <table class="md-table supply-history-table">
                     <thead>
                         <tr>
                             <th>Поставка</th>
                             <th>LOT</th>
-                            <th class="text-end">К-ть</th>
+                            <th class="md-num">К-ть</th>
                             <th>Термін</th>
                         </tr>
                     </thead>
@@ -214,13 +214,13 @@
                         <tr class="delivery-row supply-history-data-row{% if forloop.counter > 10 %} extra-delivery-row is-collapsed{% endif %}"
                             data-place-text="">
                             <td>
-                                <a href="{% url 'delivery_detail' el.delivery_order.id %}?next={{ request.get_full_path }}" class="supply-history-link">
+                                <a href="{% url 'delivery_detail' el.delivery_order.id %}?next={{ back_url|urlencode }}" class="supply-history-link">
                                     №{{ el.delivery_order.id }}
                                 </a>
                                 <span class="supply-history-place-name">{{ el.delivery_order.date_created|date:"d.m.Y" }}</span>
                             </td>
                             <td>{{ el.supplyLot|default:"—" }}</td>
-                            <td class="text-end">{{ el.count }}</td>
+                            <td class="md-num">{{ el.count }}</td>
                             <td>
                                 <span class="supply-history-date supply-history-date--{% if el.date_is_good %}good{% elif el.date_is_today %}today{% else %}bad{% endif %}">
                                     {{ el.expiredDate|date:"d.m.Y" }}
@@ -233,7 +233,7 @@
             </div>
             {% if in_deliveries|length > 10 %}
             <div class="supply-history-toggle-wrap">
-                <button class="btn btn-outline-secondary btn-sm supply-history-toggle-btn" type="button" data-target="extra-delivery-row">Показати всі</button>
+                <button class="crm-btn supply-history-toggle-btn" type="button" data-target="extra-delivery-row">Показати всі</button>
             </div>
             {% endif %}
         </section>
@@ -298,9 +298,9 @@
             if (countBadge) {
                 var total = countBadge.getAttribute('data-total');
                 if (query) {
-                    countBadge.textContent = visibleInSection + ' з ' + total + ' записів';
+                    countBadge.textContent = visibleInSection + ' з ' + total ;
                 } else {
-                    countBadge.textContent = total + ' записів';
+                    countBadge.textContent = total ;
                 }
             }
 

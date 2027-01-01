@@ -12,7 +12,11 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/app-home.css'%}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page home-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
 {% if home_table_display %}
@@ -34,87 +38,86 @@
 })();
 </script>
 {% endif %}
-<div class="container py-1">
-    <div class="btn-group my-3 home-view-switch" role="group" aria-label="Перемикання виду списку">
-        <a href="{% url 'home' %}" class="btn home-view-btn {% if isAll %} active {% endif %}" aria-current="page">Всі</a>
-        <a href="{% url 'childSupply' %}" class="btn home-view-btn {% if isChild %} active {% endif %}">Список товарів</a>
-        <a href="{% url 'supply_statistics' %}" class="btn home-view-btn {% if isSupplyStats %} active {% endif %}">Статистика товарів</a>
-    </div>
+<form method="get" action="{% url 'home' %}" id="home-filter-form" class="crm" autocomplete="off"
+      hx-get="{% url 'home' %}"
+      hx-trigger="submit, input delay:350ms from:#home-search, change from:find select"
+      hx-target="#home-results" hx-select="#home-results" hx-swap="outerHTML"
+      hx-select-oob="#home-tabs,#home-reset" hx-replace-url="true" hx-sync="this:replace">
+    {% include 'partials/home/section_nav.html' %}
 
-    <form method="get" class="filter-toolbar-form mb-2">
-        <div class="filter-panel bg-light border shadow-sm rounded-3">
-            <div class="filter-grid">
-                <div class="filter-field">{{ suppFilter.form.ordering|as_crispy_field }}</div>
-                <div class="filter-field">{{ suppFilter.form.category|as_crispy_field }}</div>
-                <div class="filter-field">{{ suppFilter.form.ref|as_crispy_field }}</div>
-                <div class="filter-field">{{ suppFilter.form.SMN_code|as_crispy_field }}</div>
-                <div class="filter-field field-name">{{ suppFilter.form.name|as_crispy_field }}</div>
-            </div>
-            <div class="filter-actions">
-                <div class="filter-actions-group">
-                    <button class="btn btn-primary btn-sm" type="submit">
-                        <i class="bi bi-search me-1"></i>Застосувати
-                    </button>
-                    <a href="{{ request.path }}" class="btn btn-outline-secondary btn-sm">Скинути</a>
-                    {% include 'partials/home/home_table_display_menu.html' %}
-                </div>
-            </div>
-            {% block filter_actions_extra %}{% endblock %}
+    <section class="crm-card" aria-label="Фільтри товарів">
+        <div class="crm-tabs" id="home-tabs">
+            {% include 'partials/home/stock_tabs.html' %}
         </div>
-    </form>
-</div>
+        <div class="crm-filters">
+            <label class="crm-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Пошук товарів</span>
+                <input type="search" id="home-search" name="search" placeholder="Назва, REF, SMN або LOT"
+                       value="{{ suppFilter.form.search.value|default_if_none:'' }}">
+            </label>
+            {% include 'partials/common/crm_filter_select.html' with field=suppFilter.form.category label="Категорія" %}
+            <span id="home-reset">
+                {% if home_filtered %}<a href="{% url 'home' %}" class="crm-btn crm-btn--quiet"><i class="bi bi-x-lg"></i>Скинути</a>{% endif %}
+            </span>
+            <div class="home-filters-end">{% include 'partials/home/home_table_display_menu.html' %}</div>
+        </div>
+    </section>
+</form>
 
-<div class="table-responsive home-supply-list-scope{% block supply_list_wrapper_extra %}{% endblock %}"
-     data-home-feature-edit="1"
-     data-home-feature-cart="1"
-     data-home-feature-precart="1"
-     data-home-feature-smn="1"
-     {% if home_table_display %}data-home-table-display-toggle-url="{% url 'home_table_display_toggle' %}"{% endif %}>
-    {% block supply_list %}{% endblock %}
+<div id="home-results" class="crm oc">
+    {% if supplies %}
+    <div class="home-supply-list-scope {% block supply_list_wrapper_extra %}{% endblock %}"
+         data-home-feature-edit="1"
+         data-home-feature-cart="1"
+         data-home-feature-precart="1"
+         data-home-feature-smn="1"
+         {% if home_table_display %}data-home-table-display-toggle-url="{% url 'home_table_display_toggle' %}"{% endif %}>
+        {% block supply_list %}{% endblock %}
+    </div>
+    <div class="home-foot">
+        <span class="home-foot-range">{{ supplies.start_index }}–{{ supplies.end_index }} з {{ supplies.paginator.count }}</span>
+        {% if supplies.paginator.num_pages > 1 %}
+        <nav aria-label="Навігація по сторінках">
+            <div class="btn-group home-view-switch home-pagination" role="group">
+                {% if supplies.has_previous %}
+                    <a class="btn home-view-btn" href="{% my_url supplies.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>
+                {% else %}
+                    <span class="btn home-view-btn disabled" title="Попередня сторінка" aria-disabled="true">&laquo;</span>
+                {% endif %}
+                {% pagination_page_numbers supplies 5 as home_page_nums %}
+                {% for i in home_page_nums %}
+                    {% if supplies.number == i %}
+                        <span class="btn home-view-btn active" aria-current="page">{{ i }}</span>
+                    {% else %}
+                        <a class="btn home-view-btn" href="{% my_url i 'page' request.GET.urlencode %}">{{ i }}</a>
+                    {% endif %}
+                {% endfor %}
+                {% if supplies.has_next %}
+                    <a class="btn home-view-btn" href="{% my_url supplies.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>
+                {% else %}
+                    <span class="btn home-view-btn disabled" title="Наступна сторінка" aria-disabled="true">&raquo;</span>
+                {% endif %}
+            </div>
+        </nav>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="oc-empty home-supply-list-scope">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        <p>За цими умовами товарів немає</p>
+        <a href="{% url 'home' %}" class="crm-btn">Скинути фільтри</a>
+    </div>
+    {% endif %}
 </div>
 <script src="{% static 'js/home-table-display.js' %}"></script>
 
-{% if supplies.paginator.num_pages > 1 %}
-    <nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
-        <div class="btn-group home-view-switch home-pagination" role="group">
-            {% if supplies.has_previous %}
-                <a class="btn home-view-btn" href="{% my_url supplies.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Попередня сторінка" aria-disabled="true">&laquo;</span>
-            {% endif %}
-            {% pagination_page_numbers supplies 5 as home_page_nums %}
-            {% for i in home_page_nums %}
-                {% if supplies.number == i %}
-                    <span class="btn home-view-btn active" aria-current="page">{{ i }}</span>
-                {% else %}
-                    <a class="btn home-view-btn" href="{% my_url i 'page' request.GET.urlencode %}">{{ i }}</a>
-                {% endif %}
-            {% endfor %}
-            {% if supplies.has_next %}
-                <a class="btn home-view-btn" href="{% my_url supplies.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Наступна сторінка" aria-disabled="true">&raquo;</span>
-            {% endif %}
-        </div>
-    </nav>
-{% endif %}
-
 <!-- Supply History Modal -->
 <div class="modal fade" id="supplyHistoryModal" tabindex="-1" aria-labelledby="supplyHistoryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered {% block supply_history_modal_dialog_class %}modal-xl{% endblock %} supply-history-modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header supply-history-modal-header">
-                <div class="supply-history-modal-heading">
-                    <h5 class="modal-title mb-0" id="supplyHistoryModalLabel">
-                        <i class="bi bi-clock-history me-1"></i>Історія товару
-                    </h5>
-                    <div class="supply-history-modal-subtitle" id="supplyHistoryProductName"></div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-0" id="supplyHistoryContent">
-                <!-- Content loaded via AJAX -->
-            </div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down md-history">
+        <div class="modal-content crm oc">
+            <div class="modal-header"><div><h5 class="modal-title" id="supplyHistoryModalLabel">Історія товару</h5><p id="supplyHistoryProductName"></p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+            <div class="modal-body p-0" id="supplyHistoryContent"></div>
         </div>
     </div>
 </div>
@@ -201,19 +204,8 @@
         });
 
         function openHomeGenSupInfoModal(generalSupplyId) {
-            var dialog = $('#addNewLotModal .modal-dialog');
-            dialog.addClass('modal-dialog-centered gen-sup-info-modal-dialog gen-sup-info-modal-dialog--home-preview');
-            showModal(
-                '#addNewLotModal',
-                '#addNewLotContent',
-                `/home-general-supply/${generalSupplyId}`,
-                'Завантаження...'
-            );
+            showModal('#addNewLotModal', '#addNewLotContent', `/home-general-supply/${generalSupplyId}`, 'Завантаження...', null, 'md-lg');
         }
-
-        $('#addNewLotModal').on('hidden.bs.modal.homeGenSupInfo', function() {
-            $(this).find('.modal-dialog').removeClass('modal-dialog-centered gen-sup-info-modal-dialog gen-sup-info-modal-dialog--home-preview');
-        });
 
         var HOME_SUPPLY_ROW_IGNORE = 'a, button, input, select, textarea, label, .supply-history-btn, .edit-lot-btn, .add-lot-btn, .edit-gen-sup-btn, .supply-row-menu-btn, .supply-row-actions-panel, .supply-row-dropdown, .on-hold-trigger, .home-table-cart, .home-table-precart, [data-bs-toggle], .compact-menu-trigger, .lot-inline-edit-btn';
 
@@ -238,35 +230,29 @@
             $('#supplyHistoryProductName').text('');
         });
 
-        // Supply history button handler
-        $('.supply-history-btn').on('click', function(e) {
+        // Делеговані обробники: працюють і після фільтрації, і після заміни рядка
+        $(document).on('click', '.home-supply-list-scope .supply-history-btn', function(e) {
             e.preventDefault();
             const { supplyId, supplyName } = getSupplyNamAndId(this);
             openSupplyHistoryModal(supplyId, supplyName);
         });
 
-        // Add lot button handler
-        $('.edit-lot-btn').on('click', function(e) {
-            e.preventDefault();
-            const { supplyId, supplyName } = getSupplyNamAndId(this);
-            $('#supplyName').text(supplyName);
-            showEditGenSupModal(`/update/${supplyId}`, supplyId);
+        [
+            ['.edit-lot-btn', '/update/'],
+            ['.add-lot-btn', '/newLot/'],
+            ['.edit-gen-sup-btn', '/update_general/'],
+        ].forEach(function([selector, url]) {
+            $(document).on('click', '.home-supply-list-scope ' + selector, function(e) {
+                e.preventDefault();
+                const { supplyId, supplyName } = getSupplyNamAndId(this);
+                showEditGenSupModal(url + supplyId, supplyId);
+            });
         });
 
-        $('.add-lot-btn').on('click', function(e) {
-            e.preventDefault();
-            const { supplyId, supplyName } = getSupplyNamAndId(this);
-            $('#supplyName').text(supplyName);
-            showEditGenSupModal(`/newLot/${supplyId}`, supplyId);
-
-        });
-
-        $('.edit-gen-sup-btn').on('click', function(e) {
-            e.preventDefault();
-            const { supplyId, supplyName } = getSupplyNamAndId(this);
-            $('#supplyName').text(supplyName);
-            showEditGenSupModal(`/update_general/${supplyId}`, supplyId);
-
+        document.body.addEventListener('htmx:afterSettle', function(event) {
+            if (event.detail.target && event.detail.target.id !== 'home-results') return;
+            window.DmdxHomeTableDisplay.apply();
+            window.DmdxInitPopovers(document.getElementById('home-results'));
         });
 
         function getSupplyNamAndId(element) {
@@ -277,87 +263,29 @@
                 return { supplyId, supplyName };
             }
             const $hostRow = $(element).closest('tr[id^="supply-row-"]');
-            const supplyName = $hostRow.find('th[scope="row"]').first().text().trim();
+            const supplyName = $hostRow.find('.home-name').first().text().trim();
             return { supplyId, supplyName };
         }
 
         function showEditGenSupModal(url, supplyId) {
-            showModal('#addNewLotModal', '#addNewLotContent', url, 'Завантаження форми...', (data) => {
-                // Remove any existing form submission handlers
-                $('#addNewLotForm').off('submit');
-
-                $('#addNewLotForm').on('submit', function(e) {
-                    e.preventDefault();
-                    const formData = new FormData(this);
-                    let submitter = e.originalEvent.submitter
-                    if (submitter) {
-                        formData.append(submitter.name, submitter.value);
-                    }
-                    console.log(submitter.name);
-
-                    fetch(url, {
-                        method: 'POST',
-                        body: formData,
-                        headers: {
-                            'X-CSRFToken': csrftoken,
-                        }
-                    })
-                    .then(response => {
-                        if (!response.ok) throw new Error('Помилка збереження');
-                        return response.json();
-                    })
-                    .then(data => {
-                        $('#addNewLotModal').modal('hide');
-                        if (data.generalSuppId) {
-                            supplyId = data.generalSuppId;
-                        }
-                        const supplyRow = $('#supply-row-'+supplyId);
-                        const newRow = $(data.html);
-                        supplyRow.replaceWith(newRow);
-                        initializeRowHandlers(newRow);
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        alert(error.message);
-                    });
-                });
+            openFormModal(url, function(data) {
+                const row = $('#supply-row-' + (data.generalSuppId || supplyId));
+                if (!data.html) {   // товар видалено
+                    row.remove();
+                    return;
+                }
+                const fresh = $($.parseHTML(data.html.trim()));
+                row.replaceWith(fresh);
+                initializeRowHandlers(fresh);
             });
         }
 
         function initializeRowHandlers(row) {
-            htmx.process(row);
-            if (window.DmdxHomeTableDisplay) {
-                window.DmdxHomeTableDisplay.apply();
-            }
-
-            // Reinitialize add-lot-btn handler
-            row.find('.edit-gen-sup-btn').on('click', function(e) {
-                e.preventDefault();
-                const { supplyId, supplyName } = getSupplyNamAndId(this);
-                $('#supplyName').text(supplyName);
-                showEditGenSupModal(`/update_general/${supplyId}`, supplyId);
+            row.filter('[id^="supply-row-"]').each(function() {
+                htmx.process(this);
+                window.DmdxInitPopovers(this);
             });
-
-            row.find('.add-lot-btn').on('click', function(e) {
-                e.preventDefault();
-                const { supplyId, supplyName } = getSupplyNamAndId(this);
-                $('#supplyName').text(supplyName);
-                showEditGenSupModal(`/newLot/${supplyId}`, supplyId);
-            });
-
-            row.find('.edit-lot-btn').on('click', function(e) {
-                e.preventDefault();
-                const { supplyId, supplyName } = getSupplyNamAndId(this);
-                $('#supplyName').text(supplyName);
-                showEditGenSupModal(`/update/${supplyId}`, supplyId);
-            });
-
-            // Reinitialize supply-history-btn handler
-            row.find('.supply-history-btn').on('click', function(e) {
-                e.preventDefault();
-                const { supplyId, supplyName } = getSupplyNamAndId(this);
-                openSupplyHistoryModal(supplyId, supplyName);
-            });
+            window.DmdxHomeTableDisplay.apply();
         }
 
     });

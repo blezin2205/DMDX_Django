@@ -14,7 +14,9 @@ from googletrans import Translator
 from xlsxwriter.workbook import Workbook
 
 from supplies.analytics import PreorderAnalytics
+from supplies.access import client_sees_only_own, team_only, visible_to
 from supplies.decorators import allowed_users
+from supplies.filters import DeviceFilter
 from supplies.models import (
     Category,
     City,
@@ -27,7 +29,7 @@ from supplies.models import (
     SupplyInOrder,
     SupplyInPreorder,
 )
-from supplies.query_utils import devices_list_queryset
+from supplies.query_utils import devices_list_queryset, orders_with_unsent_np_document
 
 
 def _group_order_supplies_for_display(supplies_qs):
@@ -139,13 +141,22 @@ def export_selected_orders_to_xlsx(selected_orders):
 
 
 def register_exls_selected_buttons(request):
-    cheked = False
-    merge_button_available = False
-    if request.method == 'POST':
-        selected_orders = request.POST.getlist('register_exls_selected_buttons')
-        cheked = len(selected_orders) > 0
-        merge_button_available = len(selected_orders) > 1
-    return render(request, 'partials/register_butons_for_seelcted_orders.html', {'cheked': cheked, 'merge_button_available': merge_button_available})
+    """Кнопки масових дій для вибраних замовлень. Дії НП — лише якщо серед них є накладні."""
+    selected_orders = request.POST.getlist('register_exls_selected_buttons')
+    np_count = deletable_waybill_count = 0
+    if selected_orders:
+        orders = Order.objects.filter(pk__in=selected_orders, isComplete=False).prefetch_related(
+            'npdeliverycreateddetailinfo_set', 'statusnpparselfromdoucmentid_set')
+        deletable_waybill_count = sum(waybill.is_deletable for order in orders for waybill in order.waybills())
+        np_count = orders_with_unsent_np_document(Order.objects.filter(pk__in=selected_orders)).count()
+    return render(request, 'partials/register_butons_for_seelcted_orders.html', {
+        'cheked': len(selected_orders) > 0,
+        'merge_button_available': len(selected_orders) > 1,
+        'np_count': np_count,
+        'deletable_waybill_count': deletable_waybill_count,
+    })
+
+
 def get_selected_xls_orders_sups(supply_in_order_list: defaultdict):
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = f"attachment; filename=Selected_Orders_List_{datetime.datetime.now().strftime('%d.%m.%Y  %H:%M')}.xlsx"
@@ -340,6 +351,7 @@ def preorder_render_to_xls_by_preorder(response, order: PreOrder, wb: Workbook, 
         for col_num in range(len(val_row)):
             ws.write(row_num, 0, row_num - init_row_num)
             ws.write(row_num, col_num + 1, str(val_row[col_num]), format)
+@client_sees_only_own(Order, 'order_id')
 def render_to_xls(request, order_id):
     order = get_object_or_404(
         Order.objects.select_related(
@@ -401,9 +413,11 @@ def render_to_xls(request, order_id):
 
     return response
 
+@client_sees_only_own(PreOrder, 'order_id')
 def preorder_render_to_xls(request, order_id):
     return generate_list_of_xls_from_preorders_list([order_id])
 
+@client_sees_only_own(PreOrder, 'order_id')
 def preorder_render_to_xls_all_items(request, order_id):
     return generate_list_of_xls_from_preorders_list([order_id], all_items=True)
 
@@ -425,7 +439,8 @@ def _devices_render_to_xls(request, language='uk'):
     """
     Helper function to export devices to Excel in the specified language
     """
-    devices = devices_list_queryset(Device.objects.all())
+    devices = DeviceFilter(
+        request.GET, queryset=devices_list_queryset(visible_to(request.user, Device.objects.order_by('-id')))).qs
 
     # Define language-specific strings
     if language == 'en':
@@ -475,7 +490,7 @@ def _devices_render_to_xls(request, language='uk'):
             customer = row.in_place.name
         
         # Translate city name for English version
-        customer_city = row.in_place.city
+        customer_city = row.in_place.city_ref.name if row.in_place.city_ref else row.in_place.city or ''
         if language == 'en' and translator and customer_city:
             try:
                 customer_city = translator.translate(customer_city, src='uk', dest='en').text
@@ -818,6 +833,7 @@ def _write_grouped_order_supplies_to_xls(ws, supply_groups, row_num, group_forma
         _supply_in_order_xls_product_fields,
         _supply_in_order_xls_lot_fields,
     )
+@team_only
 def import_general_supplies_from_excel(request):
     if request.method == 'POST':
         if 'excel_file' in request.FILES:
@@ -1106,6 +1122,7 @@ def import_new_preorder_from_excel(request):
         'cities': cities,
         'isClient': isClient
     })
+@client_sees_only_own(Place, 'place_id')
 def analytics_report_to_xls(request, place_id):
     place = get_object_or_404(Place, id=place_id)
     analytics = PreorderAnalytics(place)
@@ -1240,6 +1257,8 @@ def analytics_report_to_xls(request, place_id):
     
     wb.close()
     return response
+@login_required
+@allowed_users(allowed_roles=['admin', 'empl'])
 def preorder_items_table_to_xls(request, place_id):
     """
     Export preorder items to Excel in Ukrainian language

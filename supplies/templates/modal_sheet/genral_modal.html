@@ -1,16 +1,9 @@
-{% load crispy_forms_filters %}
-{% load crispy_forms_tags %}
-{% load bootstrap %}
-{% load mathfilters %}
-{% load myapp_extras %}
-
-{# Раніше не було закриття .modal-dialog та зовнішнього .modal — усе після include опинялось усередині #addNewLotModal. #}
-<div class="modal fade" id="addNewLotModal" tabindex="-1" role="dialog" aria-labelledby="addNewLotModalLabel" aria-hidden="true">
-    <div class="modal-dialog{% if request.user_agent.is_mobile %} modal-fullscreen-sm-down{% endif %}" role="document">
-        <form method="POST" action="" id="addNewLotForm" enctype="multipart/form-data">
+{% comment %}Спільне вікно: вміст завантажує showModal() / openFormModal() зі static/js/modal.js.{% endcomment %}
+<div class="modal fade" id="addNewLotModal" tabindex="-1" aria-labelledby="addNewLotModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form method="POST" action="" id="addNewLotForm" enctype="multipart/form-data" autocomplete="off">
             {% csrf_token %}
-            <div class="modal-content" id="addNewLotContent">
-            </div>
+            <div class="modal-content crm oc" id="addNewLotContent"></div>
         </form>
     </div>
 </div>

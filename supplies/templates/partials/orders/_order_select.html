@@ -1,0 +1,14 @@
+{% comment %}Вибір замовлення для масових дій (Excel, друк, об'єднання).{% endcomment %}
+{% if request.user.is_staff and not order.isComplete %}
+<input class="form-check-input oc-check order-selection-checkbox"
+       type="checkbox"
+       value="{{ order.id }}"
+       id="register_exls_selected_buttons_{{ order.id }}"
+       name="register_exls_selected_buttons"
+       title="Вибрати замовлення №{{ order.id }}"
+       aria-label="Вибрати замовлення №{{ order.id }}"
+       hx-target="#register_exls_selected_buttons"
+       hx-post="{% url 'register_exls_selected_buttons' %}"
+       hx-trigger="click"
+       hx-include="closest form">
+{% endif %}

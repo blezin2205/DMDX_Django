@@ -1,14 +1,135 @@
 {% extends 'supplies/base/base.html' %}
-{% load static %}
-
+{% load static %}{% load orders_collection %}
 {% block title %}{{ title }}{% endblock %}
-
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/order-detail.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/delivery-detail.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/delivery-page.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page home-page dl-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-    {% include 'supplies/cart/delivery_cart.html' %}
+{% with closed=delivery_order.isHasBeenSaved %}
+<div class="crm oc" id="delivery-page" data-back="{{ back_url }}">
+    <header class="crm-head">
+        <div class="rh-main">
+            <div class="rh-title">
+                <a class="rh-back" href="{{ back_url }}" title="Назад до поставок" aria-label="Назад до поставок"><i class="bi bi-chevron-left"></i></a>
+                <h1>Поставка №{{ delivery_order.id }}</h1>
+                {% if closed %}<span class="oc-chip oc-chip--green"><i class="bi bi-check2-circle"></i>Додано на склад</span>
+                {% else %}<span class="oc-chip oc-chip--amber"><i class="bi bi-hourglass-split"></i>Ще не на складі</span>{% endif %}
+            </div>
+            <div class="rh-sub">
+                <span class="rh-fact"><span>Створено</span><b>{{ delivery_order.date_created|date:"d.m.Y" }}</b>
+                    {% if delivery_order.from_user %}<span class="oc-avatar" aria-hidden="true">{{ delivery_order.from_user|user_initials }}</span>{{ delivery_order.from_user|user_full_name }}{% endif %}</span>
+                <span class="rh-fact"><span>Назв</span><b data-total="names">{{ total_group_count }}</b></span>
+                <span class="rh-fact"><span>Штук</span><b data-total="units">{{ total_count }}</b></span>
+            </div>
+        </div>
+        <div class="crm-head-actions">
+            {% if not closed %}
+            <a class="crm-btn" href="{% url 'add_more_scan_to_exist_delivery_order' delivery_order.id %}"><i class="bi bi-upc-scan"></i>Додати скан</a>
+            <a class="crm-btn" href="{% url 'live_scan_delivery_probe_existing' delivery_order.id %}"><i class="bi bi-lightning"></i>Live-скан</a>
+            {% endif %}
+            <form method="post" action="{% url 'delivery_order_export_to_excel' delivery_order.id %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="crm-btn" name="xls_button"><i class="bi bi-file-earmark-excel"></i>Excel</button>
+            </form>
+            <form method="post" action="{% url 'delete-delivery-action' delivery_order.id %}" class="m-0"
+                  data-confirm="Видалити поставку №{{ delivery_order.id }}?&#10;&#10;Зникне запис поставки та всі позиції в ній. Товари на складі не зміняться.">
+                {% csrf_token %}
+                <button class="crm-btn dl-danger" type="submit" name="delete_delivery"><i class="bi bi-trash"></i>Видалити{% if closed %} поставку{% endif %}</button>
+            </form>
+            {% if closed %}
+            <form method="post" action="{% url 'delete-delivery-action' delivery_order.id %}" class="m-0"
+                  data-confirm="Видалити поставку №{{ delivery_order.id }} і зняти її товари зі складу?&#10;&#10;Кількість на складі зменшиться на кількість із поставки.">
+                {% csrf_token %}
+                <button class="crm-btn dl-danger" type="submit" name="delete_all"><i class="bi bi-box-arrow-up"></i>Видалити зі складом</button>
+            </form>
+            {% endif %}
+        </div>
+    </header>
+
+    {% for message in messages %}
+    <p class="go-error{% if message.level_tag == 'success' %} dl-ok{% endif %}" role="alert"><i class="bi {% if message.level_tag == 'success' %}bi-check-circle{% else %}bi-exclamation-triangle{% endif %}"></i>{{ message }}</p>
+    {% endfor %}
+    <p class="go-error" role="alert" id="delivery-error" hidden><i class="bi bi-exclamation-triangle"></i><span></span></p>
+
+    <form method="post" action="{% url 'save-delivery' delivery_order.id %}" class="crm-card dl-comment" id="delivery-comment-form">
+        {% csrf_token %}
+        <label for="id_description"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Коментар</label>
+        <textarea name="description" id="id_description" rows="1" placeholder="Коментар до поставки">{{ delivery_order.comment|default:"" }}</textarea>
+        <button class="crm-btn" type="submit" name="save" hidden>Зберегти</button>
+        <span class="dl-saved" role="status"></span>
+    </form>
+
+    {% if not closed %}
+    <section class="crm-card dl-manual" aria-label="Додати товар вручну">
+        <div class="delivery-manual-search">
+            <div class="crm-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" enterkeyhint="search" autocomplete="off" id="delivery-manual-search-input" name="search"
+                       aria-label="Додати товар вручну" placeholder="Додати вручну: назва, REF або SMN"
+                       hx-post="{% url 'search-gen-sup-for-manual-add-in-delivery-order' delivery_order.id %}"
+                       hx-target="#delivery-search-results" hx-swap="innerHTML" hx-sync="this:replace"
+                       hx-trigger="input delay:400ms, search">
+            </div>
+            <div id="delivery-search-results" class="dl-dropdown" aria-live="polite" hidden></div>
+        </div>
+        <div id="delivery-staging" hidden>
+            <p class="dl-hint">Додані вручну. Після оновлення сторінки вони перейдуть у «Знайдено».</p>
+            <div class="home-table-wrap">
+                <table class="table home-stock dl-table">
+                    {% include 'partials/delivery/_table_head.html' %}
+                    <tbody id="delivery-staging-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if unrecognized_groups %}
+    <section class="dl-section" data-section>
+        <h2>Не знайдено <span class="oc-chip oc-chip--red" data-section-count>{{ unrecognized_groups|length }}</span>
+            <small>{% if closed %}на склад не додано{% else %}не потраплять на склад, доки не привʼязати товар{% endif %}</small></h2>
+        <div class="home-table-wrap">
+            <table class="table home-stock dl-table">
+                {% include 'partials/delivery/_table_head.html' %}
+                <tbody id="delivery-tbody-unrecognized">
+                    {% for group in unrecognized_groups %}{% include 'partials/delivery/delivery_detail_group_row.html' %}{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="dl-section" data-section>
+        <h2>{% if closed %}Додано на склад{% else %}Знайдено{% endif %} <span class="oc-chip oc-chip--green" data-section-count>{{ recognized_groups|length }}</span>
+            <small class="dl-legend"><span class="home-qty dl-manual-qty">N</span> — додано вручну</small></h2>
+        <div class="home-table-wrap">
+            <table class="table home-stock dl-table">
+                {% include 'partials/delivery/_table_head.html' %}
+                <tbody id="delivery-tbody-recognized">
+                    {% for group in recognized_groups %}{% include 'partials/delivery/delivery_detail_group_row.html' %}
+                    {% empty %}<tr class="dl-none"><td colspan="6">Розпізнаних товарів немає</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% if not closed %}
+    <form id="deliveryForm" class="go-bar" method="post" action="{% url 'save-delivery-and-add-to-db' delivery_order.id %}">
+        {% csrf_token %}
+        <p class="go-total" aria-live="polite"><b id="delivery-ready"></b><span id="delivery-skipped" hidden></span></p>
+        <div class="go-actions"><button class="crm-btn go-primary" type="submit" name="save"><i class="bi bi-box-arrow-in-down"></i><span>Додати товари до складу</span></button></div>
+    </form>
+    {% endif %}
+</div>
+<div id="delivery-manual-merge-modal-root"></div>
+{% endwith %}
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/delivery-page.js' %}"></script>{% endblock %}

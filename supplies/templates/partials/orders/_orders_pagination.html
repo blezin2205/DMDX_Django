@@ -1,0 +1,31 @@
+{% load myapp_extras %}
+{% if orders.paginator.num_pages > 1 %}
+<nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
+    <div class="btn-group home-view-switch home-pagination" role="group">
+        {% if orders.has_previous %}
+            <button type="button" class="btn home-view-btn" title="Попередня сторінка"
+                    hx-post="{% url 'orders_list_refresh' %}" hx-vals='{"page": "{{ orders.previous_page_number }}"}'
+                    hx-include="closest form" hx-target="#order_delete_cell" hx-swap="innerHTML">&laquo;</button>
+        {% else %}
+            <span class="btn home-view-btn disabled" aria-disabled="true">&laquo;</span>
+        {% endif %}
+        {% pagination_page_numbers orders 5 as orders_page_nums %}
+        {% for n in orders_page_nums %}
+            {% if orders.number == n %}
+                <span class="btn home-view-btn active" aria-current="page">{{ n }}</span>
+            {% else %}
+                <button type="button" class="btn home-view-btn"
+                        hx-post="{% url 'orders_list_refresh' %}" hx-vals='{"page": "{{ n }}"}'
+                        hx-include="closest form" hx-target="#order_delete_cell" hx-swap="innerHTML">{{ n }}</button>
+            {% endif %}
+        {% endfor %}
+        {% if orders.has_next %}
+            <button type="button" class="btn home-view-btn" title="Наступна сторінка"
+                    hx-post="{% url 'orders_list_refresh' %}" hx-vals='{"page": "{{ orders.next_page_number }}"}'
+                    hx-include="closest form" hx-target="#order_delete_cell" hx-swap="innerHTML">&raquo;</button>
+        {% else %}
+            <span class="btn home-view-btn disabled" aria-disabled="true">&raquo;</span>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}

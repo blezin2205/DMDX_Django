@@ -1,321 +1,141 @@
-{% extends 'supplies/base/base_for_home.html' %}
-{% load mathfilters %}
-{% load crispy_forms_filters %}
-    {% block title %}
-{{ title }}
+{% extends 'supplies/base/base.html' %}
+{% load static %}{% load orders_collection %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page go-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-    <script>
-    function validateInput(input) {
-        const max = parseInt(input.getAttribute('max'));
-        if (input.value > max) {
-            input.value = max;
-        }
-        if (input.value < 0) {
-            input.value = 0;
-        }
-    }
-    </script>
-    <div class="container w-auto">
-      <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <div class="row g-3">
-                <!-- Organization Info -->
-                <div class="col-md-6">
-                    <h5 class="text-muted mb-3">
-                        <i class="bi bi-building me-2"></i>Організація
-                    </h5>
-                    <p class="mb-2 fs-5">{{order.place.name}}, {{order.place.city_ref.name}}</p>
-                    {% if order.comment %}
-                    <p class="mb-2">
-                        <i class="bi bi-chat-left-text me-2"></i>
-                        <span class="text-muted comment-pre-wrap">{{ order.comment }}</span>
-                    </p>
-                    {% endif %}
-                    <p class="mb-0">
-                        <i class="bi bi-person me-2"></i>
-                        <span class="text-muted">Створив: {{order.userCreated.last_name}}</span>
-                    </p>
-                </div>
-                
-                <!-- Status Info -->
-                <div class="col-md-6">
-                    <div class="d-flex flex-column align-items-end">
-                        {% if order.isComplete %}
-                        <div class="badge bg-success mb-2">
-                            <i class="bi bi-check-circle me-2"></i>
-                            <span>Відправлено {{order.dateSent|date:"d.m.Y"}}</span>
-                        </div>
-                        {% else %}
-                        <div class="badge bg-warning text-dark mb-2">
-                            <i class="bi bi-clock me-2"></i>
-                            <span>В очікуванні</span>
-                        </div>
-                        {% endif %}
-                        
-                        <div class="mt-2">
-                            <a href="{% url 'preorderDetailCsv' order.id %}" class="btn btn-outline-primary btn-sm">
-                                <i class="bi bi-file-earmark-excel me-2"></i>
-                                Export to Excel
-                            </a>
-                        </div>
-                    </div>
-                </div>
+<div class="crm oc rh">
+    <header class="crm-head">
+        <div class="rh-main">
+            <div class="rh-title">
+                <a class="rh-back" href="{{ back_url }}" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>
+                <h1>Створення замовлення</h1>
+                {% include 'partials/orders/_order_preorder_link.html' with preorder=order %}
+                {% include 'partials/preorders/preorder_detail_status_badges.html' %}
+            </div>
+            <div class="rh-sub">
+                <p class="rh-org">{{ order.place.name }}{% if order.place.city_ref.name %}<span>, {{ order.place.city_ref.name }}</span>{% endif %}</p>
+                <span class="rh-fact"><span>Створено</span><b>{{ order.dateCreated|date:"d.m.Y" }}</b>
+                    {% if order.userCreated %}<span class="oc-avatar" aria-hidden="true">{{ order.userCreated|user_initials }}</span>{{ order.userCreated|user_full_name }}{% endif %}</span>
             </div>
         </div>
-    </div>
-</div>
-     <form method="POST" action="">
-    <table class="table centred mt-3 w-auto mx-auto">
-  <thead class="thead-dark">
-    <tr>
-      <th scope="col" class="textAlignLeft">({{supplies|length}}) Назва товару</th>
-        <th scope="col">Категорія</th>
-        <th scope="col">REF</th>
-        <th scope="col" >
-            <div class="d-flex {% if not request.user.is_staff %} justify-content-start {% endif %} ">
-                <div style="width: 110px;">LOT</div>
-            <div style="width: 110px;">Кількість</div>
-            <div style="width: 110px;">Термін</div>
-            </div>
-        </th>
-    <th scope="col" style="width: 25px;">Борг</th>
-    <th scope="col" style="width: 25px;">Відвантажено</th>
-    <th scope="col" style="width: 25px;">Всього</th>
-    </tr>
-  </thead>
-  <tbody>
+        <div class="crm-head-actions">
+            <a href="{% url 'preorderDetailCsv' order.id %}" class="crm-btn" title="Excel: лише те, що ще треба поставити"><i class="bi bi-file-earmark-excel"></i>До поставки</a>
+        </div>
+    </header>
 
-    {% for el in supplies %}
+    {% if order.comment %}
+    <section class="crm-card rh-card rh-note" aria-label="Коментар">
+        <i class="bi bi-chat-left-text text-muted" aria-hidden="true"></i>
+        <p class="comment-pre-wrap">{{ order.comment }}</p>
+    </section>
+    {% endif %}
 
-{#     {% if el.generalSupply %}#}
-{#         #}
-{#        {% else %}#}
-{#         #}
-{#        {% endif %}#}
-         <tr class="{% if order.isComplete %} {% if el.state_of_delivery == 'Complete' %} table-success {% elif el.state_of_delivery == 'Partial' %} table-warning {% else %} table-danger{% endif %}{% endif %}">
-
-      <th scope="row" style="text-align: left; max-width: 350px">{{ el.generalSupply.name }}</th>
-      <td> {{ el.generalSupply.category.name }}</td>
-      <td>
-
-          {% if el.generalSupply.ref is not none %}
-                        {{ el.generalSupply.ref }}
-                {% endif %}
-      </td>
-
-         <td class="supplyRow">
-
-<table class="rounded-3 overflow-hidden table table-light table-borderless mb-0">
-  <tbody>
-   {% for supp in el.generalSupply.general.all %}
-    <tr>
-
-
-      <td  style="width: 120px"><div>{% if supp.supplyLot is not none %} {{ supp.supplyLot }} {% endif %}</div></td>
-      <td style="width: 110px"><div><span>{{ supp.count }}</span>  {% if supp.countOnHold %}  <span style="background-color: orange" class="px-2 rounded-2">{{ supp.countOnHold }}</span> {% endif %} </div> </td>
-      <td style="width: 100px"><div style="color:{% if supp.date_is_good %}blue{% elif supp.date_is_today %}orange{% else %}red{% endif %};">{{ supp.expiredDate|date:"d.m.Y" }}
- </div>
-      </td>
-
-    <td>
-    {% if el.state_of_delivery != 'Complete' %}
-        <div class="hstack gap-3 justify-content-end">
-
-
-            <label for="form1">Доступно: <u style="font-weight: bolder">{{ supp.count|sub:supp.countOnHold }}</u></label>
-        {% if supp.count|sub:supp.countOnHold > 0 and el.count_in_order|sub:el.count_in_order_current|sub:el.get_booked_count > 0 %}
-
-            <input id="form1" min="0" max="{{ supp.count|sub:supp.countOnHold }}" name="count_list" 
-                  {% if el.count_in_order|sub:el.count_in_order_current|sub:el.get_booked_count > supp.count|sub:supp.countOnHold  %} 
-                    value="{{ supp.count|sub:supp.countOnHold }}" 
-                  {% else %} 
-                    value="{{ el.count_in_order|sub:el.count_in_order_current|sub:el.get_booked_count }}" 
-                  {% endif %} 
-                  type="number" style="width: 100px"
-                  class="form-control form-control-sm"
-                  oninput="validateInput(this); this.nextElementSibling.nextElementSibling.querySelector('input[type=checkbox]').checked = this.value > 0;" />
-                  <input type="hidden" name="count_list_id" value="{{ supp.id }}">
-
-            <div class="form-check">
-  <input class="form-check-input" type="checkbox" value="{{ supp.id }}" id="flexCheckDefault" name="flexCheckDefault">
-  <label class="form-check-label" for="flexCheckDefault">
-  </label>
-</div>
-{% endif %}
-
-
-
-
-    </div>
-{% endif %}
-    </td>
-
-
-
-     {% endfor %}
-  </tbody>
-</table>
-</td>
-         <td>
-             <h5><span class="badge bg-secondary">{{ el.count_in_order|sub:el.count_in_order_current }}</span></h5>
-         </td>
-          <td>
-             <h5><span class="badge bg-secondary">{{ el.count_in_order_current }}
-             {% if el.get_booked_count > 0 and not el.check_if_in_sup_in_rder_exist_booked_sup %}  <span class="px-2 rounded-2" style="background-color: orange; font-weight: 600">
-                 {{ el.get_booked_count }}
-             <input class="form-check-input m-0 p-0" type="checkbox" value="{{ el.id }}" id="flexCheckDefault" name="booked_items_id">
-             </span>
-
-
-             {% endif %}
-
-             </span>
-             </h5>
-
-         </td>
-          <td>
-             <h5><span class="badge bg-secondary">{{ el.count_in_order }}</span></h5>
-         </td>
-
-             {% if el.supplyinorder_set.all %}
-                 <td class="supplyRow">
-
-<table class="rounded-3 overflow-hidden table table-light table-borderless mb-0">
-  <tbody>
-   {% for supp in el.supplyinorder_set.all %}
-    <tr>
-
-
-      <td  style="width: 120px"><div>{% if supp.lot is not none %} {{ supp.lot }} {% endif %}</div></td>
-      <td style="width: 110px"><div>{{ supp.count_in_order }}</div> </td>
-{#      <td style="width: 100px"><div style="color:{% if supp.date_is_good %}blue{% elif supp.date_is_today %}orange{% else %}red{% endif %};">{{ supp.date_expired|date:"d.m.Y" }}#}
-       <td style="width: 100px"><div>{{ supp.date_expired|date:"d.m.Y" }}
- </div>
-      </td>
-       <td style="width: 50px">
-           <a href="{% url 'orderDetail' order_id=supp.supply_for_order.id sup_id=supp.id %}?next={{ request.get_full_path|urlencode }}" {% if not supp.supply_for_order.isComplete %} class="link-warning" {% endif %}>№{{ supp.supply_for_order.id }}</a></td>
-     {% endfor %}
-  </tbody>
-</table>
-</td>
-                 {% endif %}
-
-</tr>
-
-     {% endfor %}
-
-
-  </tbody>
-</table>
-
-            {% csrf_token %}
-     <div class="container w-auto mx-auto">
-         {% if messages %}
-<ul class="messages my-4" style="color: red">
     {% for message in messages %}
-    <li{% if message.tags %} class="{{ message.tags }}"{% endif %}>{{ message }}</li>
+    <p class="go-error" role="alert"><i class="bi bi-exclamation-triangle"></i>{{ message }}</p>
     {% endfor %}
 
-</ul>
-             <div id="error"></div>
-{% endif %}
-
-     <div class="container my-4 p-4 shadow-sm rounded" style="background-color: rgba(234,233,233,0.77)">
-        <div class="d-flex align-items-end">
-            <div style="width: 250px">{{ orderForm.dateToSend|as_crispy_field }}</div>
-            <button type="button" class="btn btn-outline-primary btn-sm ms-2" onclick="toggleDate(this)" data-selected="false" style="margin-bottom: 20px;">
-                <i class="bi bi-calendar-check"></i> Сьогодні
-            </button>
+    <form method="POST" id="generate-order-form" data-order-form>
+        {% csrf_token %}
+        <div class="crm-card go-toolbar">
+            <div class="crm-tabs" role="group" aria-label="Які товари показати">
+                {% for tab in row_tabs %}
+                <button type="button" class="crm-tab" data-group="{{ tab.value }}" aria-pressed="{% if not tab.value %}true{% else %}false{% endif %}">{{ tab.label }}<span class="crm-tab-count">{{ tab.count }}</span></button>
+                {% endfor %}
+            </div>
+            <div class="go-toolbar-end">
+                <button type="button" class="crm-btn" id="go-pick-all"{% if not can_pick_any %} disabled{% endif %} title="Позначити бронь і потрібну кількість зі складу. Спершу партії, у яких раніше закінчується термін; прострочені не вибираються"><i class="bi bi-check2-square"></i>Вибрати все потрібне</button>
+                <button type="button" class="crm-btn crm-btn--quiet" id="go-clear" hidden>Скинути</button>
+            </div>
         </div>
-          {{ orderForm.comment|as_crispy_field }}
 
-          {% if uncompleted_orders %}
-          <div class="mt-4">
-              <h6 class="mb-3">Виберіть дію:</h6>
-              <div class="btn-group" role="group" aria-label="Basic radio toggle button group">
-                  <input type="radio" class="btn-check" name="orderAction" id="createNewOrder" value="new" autocomplete="off" checked>
-                  <label class="btn btn-outline-primary" for="createNewOrder">Створити нове замовлення</label>
+        <div class="go-table-wrap">
+            <table class="go-table">
+                <thead>
+                    <tr>
+                        <th class="go-name">Назва товару</th>
+                        <th class="go-cat">Категорія</th>
+                        <th class="go-ref">REF</th>
+                        <th class="go-num" title="Замовлено в передзамовленні">Всього</th>
+                        <th class="go-num" title="Уже поставлено клієнту">Пост.</th>
+                        <th class="go-num" title="Ще треба поставити">Борг</th>
+                        <th class="go-booked" title="Заброньовано для цього передзамовлення">Бронь</th>
+                        <th class="go-stock">
+                            <div class="go-lot go-lot--head"><span>LOT</span><span>На складі</span><span>Термін</span><span>Доступно</span><span>Взяти</span></div>
+                        </th>
+                        <th class="go-made">Уже в замовленнях</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in rows %}{% with el=row.line %}
+                    <tr class="go-row go-row--{{ row.state }}" data-group="{{ row.group }}" data-debt="{{ row.debt }}" data-left="{{ row.left }}" data-placed="{{ row.in_open_orders }}">
+                        <th scope="row" class="go-name">{% if el.generalSupply %}{{ el.generalSupply.name }}{% else %}<span class="go-muted">Товар видалено з бази</span>{% endif %}</th>
+                        <td class="go-cat">{{ el.generalSupply.category.name|default_if_none:"" }}</td>
+                        <td class="go-ref">{{ el.generalSupply.ref|default_if_none:"" }}</td>
+                        <td class="go-num">{{ row.ordered }}</td>
+                        <td class="go-num">{{ row.delivered }}</td>
+                        <td class="go-num go-debt"><b>{{ row.debt }}</b><span class="go-picked" hidden></span></td>
+                        <td class="go-booked">
+                            {% if row.booked_free %}
+                            <label class="go-booked-pick" title="Взяти в замовлення заброньований товар: {{ row.booked_free }}"><input class="form-check-input" type="checkbox" name="booked_items_id" value="{{ el.id }}" data-count="{{ row.booked_free }}"{% if row.booked_checked %} checked{% endif %}>{{ row.booked_free }}</label>
+                            {% elif row.booked_total %}
+                            <span class="oc-chip oc-chip--amber" title="Заброньований товар уже в замовленні">{{ row.booked_total }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="go-stock">
+                            {% if row.lots %}<div class="go-lots">
+                            {% for lot in row.lots %}{% with supply=lot.supply %}
+                                <div class="go-lot{% if not lot.free %} is-empty{% endif %}">
+                                    <span class="go-lot-name">{{ supply.supplyLot|default_if_none:"—" }}</span>
+                                    <span>{{ supply.count|default_if_none:0 }}{% if supply.countOnHold %} <span class="oc-chip oc-chip--amber" title="Зарезервовано">{{ supply.countOnHold }}</span>{% endif %}</span>
+                                    <span class="go-exp go-exp--{{ lot.expiry }}">{{ supply.expiredDate|date:"d.m.Y" }}</span>
+                                    <b>{{ lot.free }}</b>
+                                    {% if lot.can_pick %}
+                                    <span class="go-pick">
+                                        <input type="number" class="go-count" name="count_list" min="0" max="{{ lot.free }}" step="1" inputmode="numeric" value="{{ lot.value }}" data-suggest="{{ lot.suggest }}" aria-label="Кількість, LOT {{ supply.supplyLot|default_if_none:'—' }}">
+                                        <input type="hidden" name="count_list_id" value="{{ supply.id }}">
+                                        <input class="form-check-input go-check" type="checkbox" name="flexCheckDefault" value="{{ supply.id }}" data-expiry="{{ lot.expiry }}" aria-label="Вибрати {{ el.generalSupply.name }}, LOT {{ supply.supplyLot|default_if_none:'—' }}"{% if lot.checked %} checked{% endif %}>
+                                    </span>
+                                    {% else %}<span></span>{% endif %}
+                                </div>
+                            {% endwith %}{% endfor %}
+                            </div>{% elif row.group != 'done' %}<span class="go-muted">Немає на складі</span>{% endif %}
+                        </td>
+                        <td class="go-made">
+                            {% for item in row.in_orders %}{% if item.supply_for_order %}
+                            <div class="go-made-line" title="LOT {{ item.lot|default_if_none:'—' }}">
+                                <a href="{% url 'orderDetail' order_id=item.supply_for_order.id sup_id=item.id %}?next={{ request.get_full_path|urlencode }}" class="{% if not item.supply_for_order.isComplete %}is-open{% endif %}" title="{% if item.supply_for_order.isComplete %}Відправлене замовлення{% else %}Замовлення ще не відправлене{% endif %}">№{{ item.supply_for_order.id }}</a>
+                                <b>{{ item.count_in_order }}</b>
+                                <span class="go-made-lot">{{ item.lot|default_if_none:"—" }}</span>
+                                <span>{{ item.date_expired|date:"d.m.Y" }}</span>
+                            </div>
+                            {% endif %}{% endfor %}
+                        </td>
+                    </tr>
+                {% endwith %}{% empty %}
+                    <tr><td colspan="9" class="go-empty">Товарів у передзамовленні немає</td></tr>
+                {% endfor %}
+                    <tr id="go-none" hidden><td colspan="9" class="go-empty">Таких товарів у цьому передзамовленні немає</td></tr>
+                </tbody>
+            </table>
+        </div>
 
-                  <input type="radio" class="btn-check" name="orderAction" id="addToExisting" value="existing" autocomplete="off">
-                  <label class="btn btn-outline-primary" for="addToExisting">Додати до існуючого замовлення</label>
-              </div>
-          </div>
-
-          <div id="existingOrdersSection" style="display: none;" class="mt-4">
-              <h6 class="mb-3">Об'єднати з існуючим замовленням:</h6>
-              <select class="form-select" name="uncompleted_orders" id="uncompleted_orders">
-                  {% for uncompleted_order in uncompleted_orders %}
-                  <option value="{{ uncompleted_order.id }}" {% if forloop.first %}selected{% endif %}>
-                      Замовлення №{{ uncompleted_order.id }} ({{ uncompleted_order.place.name }})
-                  </option>
-                  {% endfor %}
-              </select>
-          </div>
-
-          {% endif %}
-
-         <div class="d-flex justify-content-center" style="margin-top: 60px;">
-             <button class="btn btn-outline-primary mx-4" type="submit" name="create_order">Створити замовлення</button>
-             <button class="btn btn-outline-warning mx-4 text-primary" style="border-color: orange" type="submit" name="create_booked_order">Створити бронювання</button>
-         </div>
-
-
-
+        <section class="go-bar" aria-label="Створити з вибраного">
+            <p class="go-total" aria-live="polite"><b id="go-total">Нічого не вибрано</b><span id="go-over" hidden></span></p>
+            {% include 'partials/orders/_order_bar_fields.html' %}
+            <div class="go-actions">
+                <button class="crm-btn" type="submit" name="create_booked_order" id="go-book" title="Зарезервувати вибране зі складу для цієї організації"><i class="bi bi-bookmark-plus"></i>Забронювати</button>
+                <button class="crm-btn go-primary" type="submit" name="create_order" id="go-create"><i class="bi bi-cart-plus"></i><span>Створити замовлення</span></button>
+            </div>
+        </section>
+    </form>
 </div>
-
-        </form>
-
-
-        <script>
-            document.addEventListener('DOMContentLoaded', function() {
-                const createNewRadio = document.getElementById('createNewOrder');
-                const addToExistingRadio = document.getElementById('addToExisting');
-                const existingOrdersSection = document.getElementById('existingOrdersSection');
-
-                function toggleExistingOrders() {
-                    existingOrdersSection.style.display = addToExistingRadio.checked ? 'block' : 'none';
-                }
-
-                createNewRadio.addEventListener('change', toggleExistingOrders);
-                addToExistingRadio.addEventListener('change', toggleExistingOrders);
-            });
-
-              
-function setTodayDate() {
-  const today = new Date();
-  const dateInput = document.querySelector('input[name="dateToSend"]');
-  if (dateInput) {
-    const formattedDate = today.toISOString().split('T')[0];
-    dateInput.value = formattedDate;
-    // Trigger change event to ensure any listeners are notified
-    dateInput.dispatchEvent(new Event('change'));
-  }
-}
-
-function toggleDate(button) {
-  const dateInput = document.querySelector('input[name="dateToSend"]');
-  const isSelected = button.getAttribute('data-selected') === 'true';
-  
-  if (isSelected) {
-    // Remove date and reset button state
-    dateInput.value = '';
-    dateInput.removeAttribute('required');
-    button.classList.remove('btn-primary');
-    button.classList.add('btn-outline-primary');
-    button.setAttribute('data-selected', 'false');
-  } else {
-    // Set today's date and update button state
-    setTodayDate();
-    dateInput.setAttribute('required', 'required');
-    button.classList.remove('btn-outline-primary');
-    button.classList.add('btn-primary');
-    button.setAttribute('data-selected', 'true');
-  }
-}
-        </script>
-
 {% endblock %}
 
-
+{% block extra_js %}<script src="{% static 'js/order-bar.js' %}"></script><script src="{% static 'js/generate-order.js' %}"></script>{% endblock %}

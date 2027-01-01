@@ -1,0 +1,1 @@
+<div id="ce-address"{% if oob %} hx-swap-oob="true"{% endif %}>{% if place.delivery_places.exists %}{% include 'partials/common/_field.html' with field=form.address_NP %}{% else %}{% include 'partials/common/_field.html' with field=form.address_NP hint='Адрес ще немає. Додайте першу у блоці «Нова адреса доставки».' %}{% endif %}</div>

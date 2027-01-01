@@ -1,0 +1,18 @@
+{# Кошик передзамовлення: нове чи наявне, до якого ще можна додати товар. Скрипт: order-bar.js #}
+{% if preorders %}
+<fieldset class="ct-options">
+    <legend>Куди додати</legend>
+    <div class="ct-options-list">
+        <div class="ct-option"><label><input class="form-check-input" type="radio" name="selected_non_completed_preorder" value=""{% if not posted.selected_non_completed_preorder %} checked{% endif %}><span>Створити нове</span></label></div>
+        {% for preorder in preorders %}
+        <div class="ct-option">
+            <label><input class="form-check-input" type="radio" name="selected_non_completed_preorder" value="{{ preorder.id }}"{% if posted.selected_non_completed_preorder == preorder.id|stringformat:"d" %} checked{% endif %}>
+                <b>{% if not preorder.isPreorder %}Договір {% endif %}№{{ preorder.id }}</b>
+                <span class="oc-chip oc-chip--ghost">{{ preorder.get_state_of_delivery_display }}</span>
+                <span>{{ preorder.comment|default_if_none:"" }}</span></label>
+            <button type="button" class="crm-btn crm-btn--quiet" data-preorder-info="{{ preorder.id }}">Переглянути</button>
+        </div>
+        {% endfor %}
+    </div>
+</fieldset>
+{% endif %}

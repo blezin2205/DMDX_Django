@@ -1,0 +1,306 @@
+/* ------------------------------------------------------------------
+   Каркас сторінки-списку в стилі CRM: шапка, вкладки, фільтри, масові дії.
+   Кольори ті самі, що в orders-collection.css (.oc).
+   ------------------------------------------------------------------ */
+
+.crm-page {
+    max-width: 1640px;
+    padding: 0 28px 32px;
+}
+/* клієнти: вужчий вміст, як стандартний контейнер */
+.crm-page.is-client { max-width: 1320px; }
+/* і виділення рядка під курсором у всіх таблицях; рядок партії — трохи темніший */
+@media (hover: hover) {
+    .is-client :is(.home-stock, .order-detail-table, .go-table, .pp-table, .oc-table) > tbody > tr:hover > * { background: #edf3fb; }
+    .is-client .nested-supply-table > tbody > tr:hover > * { background: #dce7f5; }
+}
+
+
+.crm {
+    --crm-line: #dde3ec;
+    --crm-muted: #5f7085;
+    --crm-ink: #16202c;
+    --crm-accent: #10407a;
+    --crm-accent-soft: #e4ecf8;
+    --crm-hover: #f1f4f9;
+    color: var(--crm-ink);
+}
+
+/* display у .crm-* інакше перебиває атрибут hidden */
+.crm [hidden] { display: none !important; }
+
+/* ---------- шапка ---------- */
+.crm-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px 24px;
+    margin: 8px 0 14px;
+}
+
+.crm-head h1 {
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    margin: 0;
+}
+
+.crm-head p { margin: 2px 0 0; color: var(--crm-muted); font-size: .9rem; }
+
+.crm-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-bottom: 4px;
+    font-size: .82rem;
+    color: var(--crm-muted);
+    text-decoration: none;
+}
+
+.crm-back:hover { color: var(--crm-accent); }
+.crm-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- кнопки ---------- */
+.crm-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--crm-line, #dde3ec);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--crm-ink, #16202c);
+    font-size: .82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.crm-btn > i { font-size: .95rem; line-height: 1; color: var(--crm-muted, #5f7085); }
+.crm-btn > img { width: 16px; height: 16px; border-radius: 3px; }
+.crm-btn:hover { background: var(--crm-hover, #f1f4f9); border-color: #c3cddb; }
+.crm-btn[aria-expanded="true"] { background: var(--crm-accent-soft); border-color: var(--crm-accent); color: var(--crm-accent); }
+.crm-btn[aria-expanded="true"] > i { color: inherit; }
+.crm-btn:disabled { opacity: .45; cursor: default; }
+.crm-btn--quiet { border-color: transparent; background: transparent; color: var(--crm-accent); }
+.crm-btn--quiet > i { color: inherit; }
+
+.crm-btn:focus-visible,
+.crm-tab:focus-visible,
+.crm-back:focus-visible {
+    outline: 2px solid var(--crm-accent, #10407a);
+    outline-offset: 2px;
+}
+
+/* ---------- картка фільтрів ---------- */
+.crm-card {
+    background: #fff;
+    border: 1px solid var(--crm-line);
+    border-radius: 10px;
+    margin-bottom: 12px;
+}
+
+.crm-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--crm-line);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.crm-tabs::-webkit-scrollbar { display: none; }
+
+.crm-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--crm-muted);
+    font-size: .86rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+}
+
+.crm-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }
+.crm-tab, .crm-btn { text-decoration: none; }
+.crm-tab:hover { color: var(--crm-ink); }
+.crm-tab[aria-current="true"],
+.crm-tab[aria-pressed="true"] { color: var(--crm-accent); border-bottom-color: var(--crm-accent); }
+
+.crm-tab-count {
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: #eceff4;
+    color: var(--crm-muted);
+    font-size: .72rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.crm-tab[aria-current="true"] .crm-tab-count,
+.crm-tab[aria-pressed="true"] .crm-tab-count { background: var(--crm-accent-soft); color: var(--crm-accent); }
+.crm-tab--warn .crm-tab-count { background: #fdf0dc !important; color: #a85d00 !important; }
+.crm-tab--danger .crm-tab-count { background: #fce7e4 !important; color: #b3281e !important; }
+
+.crm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+
+.crm-search { position: relative; flex: 1 1 280px; max-width: 460px; }
+
+.crm-search > i {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--crm-muted);
+    font-size: .85rem;
+    pointer-events: none;
+}
+
+.crm-search input,
+.crm-select {
+    height: 36px;
+    border: 1px solid var(--crm-line);
+    border-radius: 8px;
+    background: #fff;
+    font-size: .86rem;
+}
+
+.crm-search input { width: 100%; padding: 0 10px 0 32px; color: var(--crm-ink); }
+.crm-search input::placeholder { color: #6b7a8d; }
+
+.crm-search input:focus,
+.crm-select:focus-within {
+    outline: 0;
+    border-color: var(--crm-accent);
+    box-shadow: 0 0 0 3px rgba(16, 64, 122, .14);
+}
+
+.crm-select { display: inline-flex; align-items: center; padding-left: 11px; }
+.crm-select > span { color: var(--crm-muted); white-space: nowrap; }
+
+.crm-select select {
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    padding: 0 8px 0 5px;
+    font-weight: 600;
+    color: var(--crm-ink);
+    cursor: pointer;
+}
+
+.crm-select:has(option:checked:not([value=""])),
+.crm-select.is-set { background: var(--crm-accent-soft); border-color: var(--crm-accent); }
+
+/* випадайка з кількома галочками */
+.crm-multi { gap: 5px; padding-right: 10px; color: var(--crm-ink); }
+.crm-multi > b { font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-multi > i { font-size: .7rem; }
+.crm-multi-menu { z-index: 1015; padding: 6px; font-size: .86rem; border-color: var(--crm-line); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 32, 54, .14); }
+.crm-multi-menu label { display: flex; white-space: nowrap; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.crm-multi-menu label:hover { background: var(--crm-hover); }
+.crm-multi-menu .form-check-input { margin: 0; flex: none; }
+
+.crm-dates { gap: 6px; padding-right: 8px; }
+.crm-dates input { height: 100%; width: 118px; border: 0; outline: 0; background: transparent; color: var(--crm-ink); }
+
+/* ---------- аналітика ---------- */
+.crm-analytics { padding: 14px 16px 16px; }
+.crm-analytics h2 { font-size: 1rem; font-weight: 700; margin: 0 0 12px; }
+.crm-analytics h2 span { font-weight: 400; color: var(--crm-muted); font-size: .85rem; }
+
+/* ---------- масові дії ---------- */
+.crm-bulk {
+    position: sticky;
+    top: calc(var(--tb-h) + 6px);
+    z-index: 1010;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 6px 8px;
+    margin-bottom: 12px;
+    background: #fff;
+    border: 1px solid var(--crm-line);
+    border-radius: 10px;
+}
+
+.crm-bulk.has-selection {
+    background: #f3f7fd;
+    border-color: #a9c0de;
+    box-shadow: 0 6px 18px rgba(16, 32, 54, .12);
+}
+
+.crm-bulk-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.crm-bulk-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crm-bulk-sep { width: 1px; height: 24px; margin: 0 6px; background: #c3cddb; }
+
+.crm-btn--danger, .crm-btn--danger > i { color: #b3281e; }
+.crm-btn--danger:hover { border-color: #b3281e; background: #fce7e4; }
+.crm-btn--danger .crm-btn-count { background: #fce7e4; color: #b3281e; }
+
+.crm-btn-count {
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--crm-accent-soft, #e4ecf8);
+    color: var(--crm-accent, #10407a);
+    font-size: .72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.crm-bulk-end {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .82rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- список ---------- */
+#order_delete_cell,
+#preorders-list { transition: opacity .15s ease; }
+#order_delete_cell.htmx-request,
+#preorders-list.htmx-request { opacity: .5; pointer-events: none; }
+
+.crm-page .home-view-switch { background: #fff; }
+
+@media (max-width: 767.98px) {
+    .crm-page { padding: 0 12px 24px; }
+    .crm-head { align-items: flex-start; }
+    .crm-search { flex-basis: 100%; max-width: none; }
+    .crm-search input { font-size: 16px; }
+    .crm-select { flex: 1 1 140px; min-width: 0; }
+    .crm-select select { flex: 1; min-width: 0; }
+    .crm-dates { flex-basis: 100%; }
+    .crm-dates input { flex: 1; min-width: 0; }
+    .crm-bulk { top: 0; }
+    .crm-bulk-end { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #order_delete_cell,
+    #preorders-list { transition: none; }
+}
+
+/* доки нічого не вибрано — це лише рядок із кнопками, а не окрема панель */
+.crm-bulk:not(.has-selection) {
+    position: static;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    margin-bottom: 6px;
+}

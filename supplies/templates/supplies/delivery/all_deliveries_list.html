@@ -1,130 +1,71 @@
 {% extends 'supplies/base/base.html' %}
-{% load myapp_extras %}
-{% load crispy_forms_filters %}
-{% load static %}
-
-{% block title %}
-    {{ title }}
+{% load static %}{% load myapp_extras %}{% load orders_collection %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/delivery-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/deliveries.css' %}" type="text/css">
 {% endblock %}
+{% block container_class %}container-fluid crm-page home-page dl-page{% endblock %}
+{% block page_title %}{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
-<div class="container {% if request.user_agent.is_mobile %}w-100{% else %}w-50{% endif %} text-center">
-    <div class="p-3">
-        <a href="/upload_supplies_for_new_delivery" class="btn btn-primary rounded-pill shadow-sm hover-shadow-md transition-all d-inline-flex align-items-center justify-content-center gap-2" aria-current="page">
-            <i class="bi bi-plus-circle"></i>
-            <span>Створити нову поставку</span>
+<form method="get" action="{% url 'all_deliveries' %}" id="deliveries-form" class="crm oc" autocomplete="off"
+      hx-get="{% url 'all_deliveries' %}" hx-trigger="submit, input delay:350ms from:#deliveries-search"
+      hx-target="#deliveries" hx-select="#deliveries" hx-swap="outerHTML" hx-select-oob="#deliveries-tabs"
+      hx-replace-url="true" hx-sync="this:replace">
+    <header class="crm-head">
+        <h1>{{ title }}</h1>
+        <div class="crm-head-actions">
+            <a class="crm-btn" href="{% url 'live_scan_delivery_probe' %}"><i class="bi bi-lightning"></i>Live-скан</a>
+            <a class="crm-btn go-primary" href="{% url 'upload_supplies_for_new_delivery' %}"><i class="bi bi-plus-lg"></i>Нова поставка</a>
+        </div>
+    </header>
+    <section class="crm-card" aria-label="Фільтри поставок">
+        <div class="crm-tabs" id="deliveries-tabs">
+            <input type="hidden" name="state" value="{{ state }}">
+            {% for tab in tabs %}<a class="crm-tab{% if tab.tone %} crm-tab--{{ tab.tone }}{% endif %}" href="?state={{ tab.value }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"{% if tab.active %} aria-current="true"{% endif %}>{{ tab.label }}<span class="crm-tab-count">{{ tab.count }}</span></a>{% endfor %}
+        </div>
+        <div class="crm-filters">
+            <label class="crm-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук поставок</span>
+                <input type="search" id="deliveries-search" name="q" value="{{ query }}" placeholder="Номер або коментар"></label>
+        </div>
+    </section>
+</form>
+
+<div id="deliveries" class="crm oc">
+    {% if deliveries %}
+    <div class="ds-list">
+        <div class="ds-row ds-row--head" aria-hidden="true"><span>Номер</span><span>Стан</span><span>Створено</span><span>Створив</span><span>Коментар</span><span>Назв</span><span>Штук</span><span>Не знайдено</span></div>
+        {% for d in deliveries %}
+        <a class="ds-row{% if not d.isHasBeenSaved %} ds-row--open{% endif %}" href="{% url 'delivery_detail' d.id %}?next={{ request.get_full_path|urlencode }}">
+            <b class="ds-id">№{{ d.id }}</b>
+            <span class="ds-state">{% if d.isHasBeenSaved %}<span class="oc-chip oc-chip--green"><i class="bi bi-check2-circle"></i>Додано на склад</span>{% else %}<span class="oc-chip oc-chip--amber"><i class="bi bi-hourglass-split"></i>Ще не на складі</span>{% endif %}</span>
+            <span class="ds-date">{{ d.date_created|date:"d.m.Y" }}</span>
+            <span class="ds-user">{% if d.from_user %}<span class="oc-avatar" aria-hidden="true">{{ d.from_user|user_initials }}</span>{{ d.from_user|user_full_name }}{% endif %}</span>
+            <span class="ds-comment">{{ d.comment|default:"" }}</span>
+            <span class="ds-num" data-label="Назв">{{ d.found|add:d.missed }}</span>
+            <span class="ds-num" data-label="Штук"><b>{{ d.units|default:0 }}</b></span>
+            <span class="ds-num{% if d.missed %} ds-missed{% endif %}" data-label="Не знайдено">{{ d.missed|default:"" }}</span>
         </a>
-    </div>
-
-    <div class="listOrders">
-        {% for order in deliveries %}
-            <div id="delivery_preview_cell{{ order.id }}" class="my-4">
-                <div class="d-flex gap-3 align-items-center">
-                    <a href="{% url 'delivery_detail' order.id %}?next={{ request.get_full_path|urlencode }}" class="text-decoration-none flex-grow-1">
-                        <div class="card shadow-sm hover-shadow-md transition-all" style="border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; overflow: hidden;">
-                            <div class="card-header position-relative p-3 border-0 {% if not order.isHasBeenSaved %} bg-warning bg-opacity-10 {% else %} bg-primary bg-opacity-10 {% endif %}">
-                                <div class="row g-3">
-                                    <!-- Left side - Creation info -->
-                                    <div class="col-auto">
-                                        <div class="d-flex flex-column gap-2">
-                                            <div class="badge bg-light text-dark d-flex align-items-center gap-2">
-                                                <i class="bi bi-calendar3"></i>
-                                                <span>{{order.date_created|date:"d.m.Y"}}</span>
-                                            </div>
-                                            <div class="badge bg-light text-dark d-flex align-items-center gap-2">
-                                                <i class="bi bi-person"></i>
-                                                <span>{{ order.from_user.first_name }} {{ order.from_user.last_name }}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Center - Delivery info -->
-                                    <div class="col text-center">
-                                        <h5 class="mb-2 fw-bold">Поставка №{{order.id}}</h5>
-                                    </div>
-
-                                    <!-- Right side - Status info -->
-                                    <div class="col-auto">
-                                        <div class="d-flex flex-column gap-2">
-                                            {% if not order.isHasBeenSaved %}
-                                                <div class="badge bg-warning d-flex align-items-center gap-2 p-2">
-                                                    <i class="bi bi-hourglass-split"></i>
-                                                    <span>Не додано на склад</span>
-                                                </div>
-                                            {% else %}
-                                                <div class="badge bg-success d-flex align-items-center gap-2 p-2">
-                                                    <i class="bi bi-check-circle"></i>
-                                                    <span>Закрито!</span>
-                                                </div>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {% if order.comment %}
-                                <div class="card-footer bg-light p-0 border-top-light">
-                                    <div class="px-3 py-2">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <small class="text-muted">Коментар:</small>
-                                            <span class="small fw-medium comment-pre-wrap">{{ order.comment }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            {% endif %}
-                        </div>
-                    </a>
-                </div>
-            </div>
         {% endfor %}
     </div>
-
-    {% if deliveries.paginator.num_pages > 1 %}
-    <nav class="d-flex justify-content-center my-3" aria-label="Навігація по сторінках">
-        <div class="btn-group home-view-switch home-pagination" role="group">
-            {% if deliveries.has_previous %}
-                <a class="btn home-view-btn" href="{% my_url deliveries.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Попередня сторінка" aria-disabled="true">&laquo;</span>
-            {% endif %}
-            {% pagination_page_numbers deliveries 5 as deliveries_page_nums %}
-            {% for n in deliveries_page_nums %}
-                {% if deliveries.number == n %}
-                    <span class="btn home-view-btn active" aria-current="page">{{ n }}</span>
-                {% else %}
-                    <a class="btn home-view-btn" href="{% my_url n 'page' request.GET.urlencode %}">{{ n }}</a>
-                {% endif %}
-            {% endfor %}
-            {% if deliveries.has_next %}
-                <a class="btn home-view-btn" href="{% my_url deliveries.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>
-            {% else %}
-                <span class="btn home-view-btn disabled" title="Наступна сторінка" aria-disabled="true">&raquo;</span>
-            {% endif %}
-        </div>
-    </nav>
+    <div class="home-foot">
+        <span class="home-foot-range">{{ deliveries.start_index }}–{{ deliveries.end_index }} із {{ deliveries.paginator.count }}</span>
+        {% if deliveries.paginator.num_pages > 1 %}
+        <nav aria-label="Навігація по сторінках"><div class="btn-group home-view-switch home-pagination" role="group">
+            {% if deliveries.has_previous %}<a class="btn home-view-btn" href="{% my_url deliveries.previous_page_number 'page' request.GET.urlencode %}" title="Попередня сторінка">&laquo;</a>{% else %}<span class="btn home-view-btn disabled" aria-disabled="true">&laquo;</span>{% endif %}
+            {% pagination_page_numbers deliveries 5 as page_nums %}
+            {% for n in page_nums %}{% if deliveries.number == n %}<span class="btn home-view-btn active" aria-current="page">{{ n }}</span>{% else %}<a class="btn home-view-btn" href="{% my_url n 'page' request.GET.urlencode %}">{{ n }}</a>{% endif %}{% endfor %}
+            {% if deliveries.has_next %}<a class="btn home-view-btn" href="{% my_url deliveries.next_page_number 'page' request.GET.urlencode %}" title="Наступна сторінка">&raquo;</a>{% else %}<span class="btn home-view-btn disabled" aria-disabled="true">&raquo;</span>{% endif %}
+        </div></nav>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="ds-empty">{% if query %}За запитом «{{ query }}» поставок немає.{% else %}Поставок тут немає.{% endif %}</p>
     {% endif %}
 </div>
-
-<style>
-.hover-shadow-md {
-    transition: all 0.2s ease-in-out;
-}
-.hover-shadow-md:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 .5rem 1rem rgba(0,0,0,.15)!important;
-}
-.transition-all {
-    transition: all 0.2s ease-in-out;
-}
-.badge {
-    border: 1px solid rgba(0,0,0,0.1);
-}
-.border-top-light {
-    border-top: 1px solid rgba(0,0,0,0.05) !important;
-}
-.border-bottom-light {
-    border-bottom: 1px solid rgba(0,0,0,0.05) !important;
-}
-</style>
 {% endblock %}

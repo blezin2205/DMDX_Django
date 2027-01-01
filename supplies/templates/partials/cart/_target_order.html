@@ -1,0 +1,32 @@
+{# Кошик замовлення: у нове чи відкрите замовлення, прив'язка до передзамовлення. Скрипт: order-bar.js #}
+{% if place %}
+{% if uncompleted_orders %}
+<div class="go-field go-target">
+    <div class="go-seg" role="group" aria-label="Куди додати">
+        <input type="radio" name="orderAction" id="createNewOrder" value="new"{% if posted.orderAction != 'existing' %} checked{% endif %}><label for="createNewOrder">Нове замовлення</label>
+        <input type="radio" name="orderAction" id="addToExisting" value="existing"{% if posted.orderAction == 'existing' %} checked{% endif %}><label for="addToExisting">До існуючого</label>
+    </div>
+    <select name="uncompleted_orders" id="uncompleted_orders" aria-label="Існуюче замовлення" hidden>
+        {% for order in uncompleted_orders %}<option value="{{ order.id }}"{% if posted.uncompleted_orders == order.id|stringformat:"d" %} selected{% endif %}>№{{ order.id }} від {{ order.dateCreated|date:"d.m.Y" }}{% if order.comment %} · {{ order.comment|truncatechars:30 }}{% endif %}</option>{% endfor %}
+    </select>
+</div>
+{% endif %}
+{% if preorders %}
+<fieldset class="ct-options" id="cart-link-preorder">
+    <legend>Прив'язати до передзамовлення</legend>
+    <p>Товари з кошика, які є у вибраному передзамовленні, зарахуються як його поставка.</p>
+    <div class="ct-options-list">
+        <div class="ct-option"><label><input class="form-check-input" type="radio" name="selectedPreorder" value=""{% if not posted.selectedPreorder %} checked{% endif %}><span>Не прив'язувати</span></label></div>
+        {% for preorder in preorders %}
+        <div class="ct-option">
+            <label><input class="form-check-input" type="radio" name="selectedPreorder" value="{{ preorder.id }}"{% if posted.selectedPreorder == preorder.id|stringformat:"d" %} checked{% endif %}>
+                <b>{% if not preorder.isPreorder %}Договір {% endif %}№{{ preorder.id }}</b>
+                {% if preorder.matching %}<span class="oc-chip oc-chip--green" title="Скільки товарів із кошика є в цьому передзамовленні">Є товари: {{ preorder.matching }}</span>{% endif %}
+                <span>{{ preorder.comment|default_if_none:"" }}</span></label>
+            <button type="button" class="crm-btn crm-btn--quiet" data-preorder-info="{{ preorder.id }}">Переглянути</button>
+        </div>
+        {% endfor %}
+    </div>
+</fieldset>
+{% endif %}
+{% endif %}

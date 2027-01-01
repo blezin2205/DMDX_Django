@@ -1,0 +1,179 @@
+/* ------------------------------------------------------------------
+   Склад (головна сторінка): таблиця товарів із вкладеними LOT.
+   Каркас — crm-page.css, кольори таблиці — orders-collection.css (.oc).
+   ------------------------------------------------------------------ */
+
+.home-filters-end { margin-left: auto; }
+.home-excel { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-excel .crm-btn > i { color: #11704a; }
+#home-filter-form .crm-select { max-width: 340px; }
+#home-filter-form .crm-select select { min-width: 0; flex: 1; text-overflow: ellipsis; }
+
+.crm .home-table-display-menu-btn {
+    border: 1px solid var(--crm-line) !important;
+    background: #fff !important;
+    color: var(--crm-ink);
+    padding: 0 12px;
+}
+
+.crm .home-table-display-menu-btn:hover { background: var(--crm-hover) !important; }
+
+.crm .home-table-display-menu-btn[aria-expanded="true"] {
+    background: var(--crm-accent-soft) !important;
+    border-color: var(--crm-accent) !important;
+    color: var(--crm-accent);
+}
+
+#home-results { transition: opacity .15s ease; }
+#home-results.htmx-request { opacity: .5; pointer-events: none; }
+
+/* ---------- таблиця: попередня структура, щільніші рядки ---------- */
+
+.home-table-wrap { overflow-x: auto; }
+.home-stock { --lot-w: 136px; --qty-w: 88px; width: 100%; margin: 0; font-size: .86rem; color: var(--oc-ink); }
+
+.home-stock > thead > tr > th {
+    padding: 6px 8px;
+    background: #fff;
+    border-bottom: 1px solid var(--oc-line);
+    color: var(--oc-muted);
+    font-size: .8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.home-stock > tbody > tr > th,
+.home-stock > tbody > tr > td { padding: 4px 8px; border-bottom: 1px solid var(--oc-line-soft); vertical-align: middle; }
+
+.home-stock .col-name { min-width: 225px; max-width: 330px; }
+.home-stock .col-pack { max-width: 140px; }
+.home-stock .col-category { max-width: 150px; }
+.home-stock .col-ref { max-width: 120px; }
+.home-stock .col-smn { max-width: 142px; }
+
+.home-name { font-weight: 600; color: var(--oc-ink); text-decoration: none; }
+a.home-name:hover { color: var(--oc-accent); text-decoration: underline; }
+
+/* висота рядків точно як у деталях замовлення (order-detail.css): партія 27.7, рядок 36.7 */
+.home-stock > tbody > tr { height: 36.7px; }
+.home-stock .nested-supply-table tr { height: 27.7px; }
+.home-stock > tbody > tr > .col-name { padding-top: 4.8px; padding-bottom: 4.8px; line-height: 1.4; }
+
+/* плоский список: одна партія — один рядок */
+.home-stock--flat > tbody > tr > th,
+.home-stock--flat > tbody > tr > td { padding: 5px 6px; }
+.home-stock--flat > thead > tr > th { padding-left: 6px; padding-right: 6px; }
+.home-stock--flat .col-name { min-width: 215px; }
+.home-stock--flat .col-lot { width: auto; }
+.home-stock--flat .col-qty { width: 100px; }
+.home-stock--flat .col-exp,
+.home-stock--flat .col-updated { font-variant-numeric: tabular-nums; }
+.home-stock--flat .col-updated { color: var(--oc-muted); }
+.home-stock--flat .col-cart { min-width: 0; }
+
+/* вкладені LOT */
+.home-stock .supplyRow { width: 1%; }
+.home-stock .nested-supply-table { border-collapse: separate; border-spacing: 0; margin: 0; background: #f4f6fa; border-radius: 7px; }
+.home-stock .nested-supply-table td { padding: 1.8px 6px; border: 0; vertical-align: middle; }
+.home-stock .supply-lot-head, .home-stock .supply-lot-col { width: var(--lot-w); min-width: var(--lot-w); text-align: center; }
+.home-stock .supply-qty-head, .home-stock .supply-qty-col { width: var(--qty-w); min-width: var(--qty-w); text-align: center; }
+.home-stock .supply-exp-head, .home-stock .supply-exp-col { width: 92px; min-width: 92px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.home-stock .lot-content { padding: 0 0 0 16px; overflow-wrap: anywhere; }
+.home-lots-empty { padding: 4px 12px; color: var(--oc-muted); font-size: .8rem; }
+
+.home-qty { font-weight: 700; font-variant-numeric: tabular-nums; }
+.home-stock .oc-chip, .supply-card-mobile .oc-chip { font-size: .75rem; }
+button.oc-chip.on-hold-trigger { border: 0; cursor: pointer; }
+button.oc-chip.on-hold-trigger:hover { background: #f9dfb6; }
+
+.home-exp--today { color: var(--oc-amber); font-weight: 600; }
+.home-exp--expired { color: var(--oc-red); font-weight: 600; }
+
+/* ---------- кнопки ---------- */
+#home-results .add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px !important;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--oc-accent);
+    border-radius: 6px;
+    background: var(--oc-accent) !important;
+    color: #fff;
+    font-size: .8rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+/* іконка = ще не в кошику, число на заливці = уже додано */
+#home-results .add-btn:has(> i) { padding: 0; border-color: var(--oc-line); background: #fff !important; color: var(--oc-accent); }
+#home-results .add-btn:has(> i):hover { border-color: var(--oc-accent); background: var(--oc-accent-soft) !important; }
+#home-results .home-table-precart .add-btn { border-color: var(--oc-info); background: var(--oc-info) !important; }
+#home-results .home-table-precart .add-btn:has(> i) { border-color: var(--oc-line); background: #fff !important; color: var(--oc-info); }
+#home-results .home-table-precart .add-btn:has(> i):hover { border-color: var(--oc-info); background: var(--oc-info-soft) !important; }
+#home-results .add-btn.disabled { opacity: .4; }
+
+#home-results .home-stock .add-btn { min-width: 26px !important; height: 24px; }
+.home-stock .supply-row-menu-btn { width: 24px; height: 24px; border-radius: 6px; }
+.home-stock .supply-row-menu-btn:hover, .home-stock .supply-row-menu-btn[aria-expanded="true"] { background: #dfe7f2; }
+.home-stock .lot-inline-edit-btn > i { font-size: .8rem; }
+
+#home-results a:focus-visible,
+#home-results button:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
+
+@media (hover: hover) {
+    .home-stock .lot-inline-edit-btn { opacity: 0; }
+    .nested-supply-table tr:hover .lot-inline-edit-btn,
+    .home-stock .lot-inline-edit-btn:focus-visible { opacity: 1; }
+}
+
+/* шапка таблиці лишається під час прокрутки; потребує overflow: visible */
+@media (min-width: 1300px) {
+    .home-table-wrap { overflow: visible; }
+    .home-stock > thead > tr > th { position: sticky; top: var(--tb-h); z-index: 5; }
+}
+
+/* ---------- низ списку ---------- */
+.home-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin: 12px 0; }
+.home-foot-range { color: var(--crm-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.home-foot .home-view-switch.home-pagination { margin: 0; }
+
+/* ---------- мобільні картки ---------- */
+#home-results .supply-card-mobile .card-header { background: var(--oc-surface); padding-top: 10px !important; }
+#home-results .supply-card-mobile .card-body { padding-bottom: 10px !important; }
+#home-results .supply-card-mobile-table thead th { color: var(--oc-muted); font-weight: 600; background: var(--oc-surface-2); }
+#home-results .supply-card-mobile-table th:not(.text-end), #home-results .supply-card-mobile-table td:not(.text-end) { text-align: left; }
+.home-precart-label { font-size: .72rem; color: var(--oc-muted); }
+#home-results .supply-card-mobile-table tbody td { background: var(--oc-surface-2); border-color: var(--oc-line-soft); }
+#home-results .supply-card-mobile .add-btn,
+#home-results .supply-card-mobile .edit-lot-btn { min-width: 34px !important; height: 34px; }
+#home-results .supply-card-mobile-meta-row { column-gap: 12px !important; }
+
+@media (max-width: 767.98px) {
+    .home-filters-end { margin-left: 0; }
+    .crm .home-table-display-menu-btn { height: 36px; }
+    .crm-head .home-view-switch { width: 100%; }
+    .crm-head .home-view-btn { flex: 1 1 auto; padding: .35rem .4rem; font-size: .82rem; white-space: nowrap; }
+    .home-foot { justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #home-results { transition: none; }
+}
+
+/* ноутбуки: вужчі колонки, щоб кошики лишалися на екрані */
+@media (max-width: 1299.98px) {
+    .home-stock { --lot-w: 122px; --qty-w: 80px; font-size: .82rem; }
+    .home-stock > thead > tr > th,
+    .home-stock > tbody > tr > th,
+    .home-stock > tbody > tr > td { padding-left: 5px; padding-right: 5px; }
+    .home-stock .col-name { min-width: 185px; }
+    .home-stock .col-pack { max-width: 112px; }
+    .home-stock .col-category { max-width: 118px; }
+    .home-stock .col-ref { max-width: 88px; }
+    .home-stock .col-smn { max-width: 118px; }
+    .home-stock .nested-supply-table td { padding-left: 4px; padding-right: 4px; }
+    .home-stock .supply-exp-head, .home-stock .supply-exp-col { width: 80px; min-width: 80px; }
+}

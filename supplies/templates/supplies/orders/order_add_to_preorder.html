@@ -1,89 +1,12 @@
-<div class="modal-header preorder-picker-header">
-    <div class="d-flex align-items-center gap-3 min-w-0">
-        <span class="preorder-picker-heading-icon" aria-hidden="true">
-            <i class="bi bi-clipboard2-plus"></i>
-        </span>
-        <div class="min-w-0">
-            <h5 class="modal-title mb-0" id="addNewLotModalLabel">Додати до передзамовлення</h5>
-            <div class="small text-muted text-truncate">
-                Замовлення №{{ order.id }} · {{ order.place.name }}
-            </div>
-        </div>
-    </div>
-    <button type="button" class="btn-close flex-shrink-0" data-bs-dismiss="modal" aria-label="Закрити"></button>
+<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">Додати до передзамовлення</h5><p>Замовлення №{{ order.id }}, {{ order.place.name }}</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+<div class="modal-body">
+    {% if preorders %}
+    <p class="md-note mb-2">Звʼяжуться лише товари, які є і в замовленні, і у вибраному передзамовленні.</p>
+    <div class="md-choices" role="radiogroup" aria-label="Передзамовлення">{% for preorder in preorders %}
+        <label class="md-choice"><input type="radio" name="selectedPreorder" value="{{ preorder.id }}"{% if preorder.id == order.for_preorder_id %} checked{% endif %}>
+            <span><b>{% if preorder.isPreorder %}Передзамовлення{% else %}Договір{% endif %} №{{ preorder.id }}</b>{% if preorder.hasSupsInOrder %}<span class="oc-chip oc-chip--green">Є спільні товари</span>{% endif %}{% if preorder.comment %}<small title="{{ preorder.comment }}">{{ preorder.comment }}</small>{% endif %}</span>
+            <button type="button" class="crm-btn preorder-detail-btn" data-preorder-id="{{ preorder.id }}">Склад</button></label>
+    {% endfor %}</div>
+    {% else %}<p class="md-empty">Незавершених передзамовлень немає</p>{% endif %}
 </div>
-
-<div class="modal-body preorder-picker-body">
-    <div class="preorder-picker-note">
-        <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-        <span>
-            Виберіть передзамовлення для прив’язки. Будуть пов’язані лише ті товари,
-            які вже є у вибраному передзамовленні.
-        </span>
-    </div>
-
-    <div class="d-flex align-items-center justify-content-between gap-2 mt-3 mb-2">
-        <span class="small fw-semibold text-uppercase text-muted">Доступні варіанти</span>
-        <span class="badge rounded-pill text-bg-light border">{{ preorders|length }}</span>
-    </div>
-
-    <div class="preorder-picker-list" role="radiogroup" aria-label="Виберіть передзамовлення">
-        {% for preorder in preorders %}
-            <div class="preorder-picker-item">
-                <input class="form-check-input preorder-picker-radio"
-                       type="radio"
-                       name="selectedPreorder"
-                       id="preorder{{ preorder.id }}"
-                       value="{{ preorder.id }}"
-                       aria-label="Вибрати {% if preorder.isPreorder %}передзамовлення{% else %}договір{% endif %} №{{ preorder.id }}">
-
-                <div class="preorder-picker-copy">
-                    <button class="preorder-picker-title preorder-detail-btn"
-                            type="button"
-                            data-preorder-id="{{ preorder.id }}"
-                            title="Відкрити деталі на весь екран">
-                        <span class="badge {% if preorder.isPreorder %}text-bg-primary{% else %}text-bg-secondary{% endif %}">
-                            {% if preorder.isPreorder %}Передзамовлення{% else %}Договір{% endif %}
-                        </span>
-                        <span>№{{ preorder.id }}</span>
-                        <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i>
-                    </button>
-                    {% if preorder.comment %}
-                        <div class="preorder-picker-comment" title="{{ preorder.comment }}">
-                            {{ preorder.comment }}
-                        </div>
-                    {% endif %}
-                </div>
-
-                {% if preorder.hasSupsInOrder %}
-                    <span class="badge preorder-picker-match-badge" title="Є товари, що також присутні в замовленні">
-                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
-                        <span class="d-none d-sm-inline">Є спільні товари</span>
-                    </span>
-                {% endif %}
-            </div>
-        {% empty %}
-            <div class="preorder-picker-empty">
-                <i class="bi bi-inbox" aria-hidden="true"></i>
-                <span>Незавершених передзамовлень не знайдено</span>
-            </div>
-        {% endfor %}
-    </div>
-
-    <div class="preorder-picker-legend">
-        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
-        Зелена позначка означає, що передзамовлення має спільні товари з цим замовленням.
-    </div>
-</div>
-
-<div class="modal-footer preorder-picker-footer">
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Скасувати</button>
-    <button class="btn btn-sm btn-primary d-inline-flex align-items-center gap-2"
-            id="addToPreorderSubmit"
-            type="submit"
-            name="save"
-            disabled>
-        <i class="bi bi-link-45deg" aria-hidden="true"></i>
-        Додати до передзамовлення
-    </button>
-</div>
+<div class="modal-footer"><button id="addToPreorderSubmit" class="crm-btn go-primary" type="submit" name="save"{% if not has_choice %} disabled{% endif %}><i class="bi bi-link-45deg"></i>Додати</button><button type="button" class="crm-btn" data-bs-dismiss="modal">Скасувати</button></div>

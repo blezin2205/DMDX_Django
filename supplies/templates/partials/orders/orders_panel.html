@@ -1,0 +1,24 @@
+{% comment %}
+Панель списку замовлень: перемикач вигляду + сам список + пагінація.
+Весь блок підміняється одним HTMX-свопом, щоб стан перемикача не розходився зі списком.
+{% endcomment %}
+{% url 'orders_list_refresh' as orders_refresh_url %}
+<input type="hidden" name="page" value="{{ orders.number|default:1 }}">
+{% if orders.paginator.count %}
+    {% with count_label=orders.paginator.count %}
+        {% include 'partials/common/collection_view_switch.html' with switch_mode=orders_view_mode switch_url=orders_refresh_url switch_target="#order_delete_cell" switch_count=count_label switch_count_suffix="замовлень у вибірці" switch_page=orders %}
+    {% endwith %}
+{% else %}
+    {% with shown=orders|length %}
+        {% include 'partials/common/collection_view_switch.html' with switch_mode=orders_view_mode switch_url=orders_refresh_url switch_target="#order_delete_cell" switch_count=shown switch_count_suffix="замовлень у вибірці" %}
+    {% endwith %}
+{% endif %}
+{% include 'partials/orders/order_delete_cell.html' %}
+{% if not orders %}
+    <div class="oc oc-empty">
+        <i class="bi bi-inbox"></i>
+        <p>За цими умовами замовлень немає.</p>
+        <button type="button" class="crm-btn" data-orders-reset>Скинути фільтри</button>
+    </div>
+{% endif %}
+{% include 'partials/orders/_orders_pagination.html' %}
