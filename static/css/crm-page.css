@@ -9,10 +9,11 @@
 }
 /* клієнти: вужчий вміст, як стандартний контейнер */
 .crm-page.is-client { max-width: 1320px; }
-/* і виділення рядка під курсором у всіх таблицях; рядок партії — трохи темніший */
+
+/* рядок під курсором у всіх таблицях; рядок партії — трохи темніший */
 @media (hover: hover) {
-    .is-client :is(.home-stock, .order-detail-table, .go-table, .pp-table, .oc-table) > tbody > tr:hover > * { background: #edf3fb; }
-    .is-client .nested-supply-table > tbody > tr:hover > * { background: #dce7f5; }
+    .crm-page :is(.home-stock, .order-detail-table, .go-table, .pp-table, .oc-table) > tbody > tr:hover > * { background: #edf3fb; }
+    .crm-page .nested-supply-table > tbody > tr:hover > * { background: #dce7f5; }
 }
 
 
