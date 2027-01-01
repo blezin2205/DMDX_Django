@@ -6,11 +6,11 @@
     </td>
     <td class="supply-qty-col">
         <div class="order-detail-qty-stepper">
-            {% if not is_print and not order.isComplete and request.user.is_staff %}
+            {% if not order.isComplete and request.user.is_staff %}
                 {% include 'order_detail_buttons/sup_minus_button.html' %}
             {% endif %}
             <span class="qty-value">{{ el.count_in_order }}</span>
-            {% if not is_print and not order.isComplete and request.user.is_staff %}
+            {% if not order.isComplete and request.user.is_staff %}
                 {% include 'order_detail_buttons/sup_plus_button.html' %}
             {% endif %}
         </div>
@@ -29,7 +29,6 @@
             {% endif %}
         </td>
     {% endif %}
-    {% if not is_print %}
         {% if request.user|has_group:"empl" or request.user.is_staff %}
             {% if order.detail_has_preorder_lines %}
             <td class="order-detail-preorder-col truncate-cell">
@@ -42,5 +41,4 @@
             </td>
             {% endif %}
         {% endif %}
-    {% endif %}
 </tr>

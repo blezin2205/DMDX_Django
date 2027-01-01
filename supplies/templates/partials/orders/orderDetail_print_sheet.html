@@ -1,44 +1,66 @@
-{% load myapp_extras %}
-<div class="order-detail-print-sheet">
-    {% include 'partials/orders/orderDetail_print_header.html' %}
-
-    <div class="order-detail-print-table-wrap order-detail-table-card">
-        <div class="order-detail-table-responsive">
-            <table class="table table-sm align-middle compact-supply-table order-detail-table mb-0">
-                <thead>
-                    <tr>
-                        <th scope="col" class="col-name text-start">Назва</th>
-                        <th scope="col" class="col-pack">Пак./Тести</th>
-                        <th scope="col" class="col-category">Кат.</th>
-                        <th scope="col" class="col-ref">REF</th>
-                        <th scope="col" class="col-smn home-table-smn">SMN</th>
-                        <th scope="col" class="supplyRow">
-                            <table class="table table-sm table-borderless mb-0 nested-supply-table nested-supply-table--head">
-                                {% include 'partials/orders/orderDetail_nested_colgroup.html' %}
-                                <thead>
-                                    <tr>
-                                        <th class="supply-lot-head">LOT</th>
-                                        <th class="supply-qty-head">К-ть</th>
-                                        <th class="supply-exp-head">Терм.</th>
-                                        {% if request.user|has_group:"empl" or request.user.is_staff %}
-                                            <th class="order-detail-updated-head">Онов.</th>
-                                        {% endif %}
-                                    </tr>
-                                </thead>
-                            </table>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for group in supply_groups %}
-                        {% include 'partials/orders/orderDetail_group_row.html' %}
-                    {% empty %}
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">Товарів у замовленні немає</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+{% load myapp_extras %}{% comment %}Одне замовлення на сторінці друку. Партії товару — окремі рядки, спільні дані товару об'єднано через rowspan.{% endcomment %}
+<article class="pr-order{% if is_long %} is-long{% endif %}">
+    <header class="pr-head">
+        <div>
+            <h1>Замовлення №{{ order.id }}
+                <span class="pr-state">{% if order.isComplete %}Відправлено{% if order.dateSent %} {{ order.dateSent|date:"d.m.Y" }}{% endif %}{% else %}В очікуванні{% endif %}</span>
+                {% if order.isMerged %}<span class="pr-state">Об'єднане</span>{% endif %}
+            </h1>
+            <p class="pr-org">{{ order.place.name }}{% if order.place.city_ref.name %}<span>, {{ order.place.city_ref.name }}</span>{% endif %}</p>
         </div>
-    </div>
-</div>
+        <dl class="pr-facts">
+            <div><dt>Створено</dt><dd>{{ order.dateCreated|date:"d.m.Y" }}<small>{{ order.userCreated.first_name }} {{ order.userCreated.last_name }}</small></dd></div>
+            {% if order.isComplete and order.userSent %}<div><dt>Відправив</dt><dd>{{ order.userSent.first_name }} {{ order.userSent.last_name }}</dd></div>{% endif %}
+            {% if not order.isComplete and order.dateToSend %}<div><dt>Відправити</dt><dd>{{ order.dateToSend|date:"d.m.Y" }}</dd></div>{% endif %}
+            <div><dt>Товарів</dt><dd>{{ supply_groups|length }}</dd></div>
+            <div><dt>Одиниць</dt><dd>{{ total_units }}</dd></div>
+        </dl>
+    </header>
+    {% if order.comment %}<p class="pr-comment">{{ order.comment }}</p>{% endif %}
+    {% with waybills=order.waybills %}{% if order.for_preorder or order.card_related_preorders_count or waybills %}
+    <p class="pr-links">
+        {% if order.for_preorder %}<span>Передзамовлення: <b>№{{ order.for_preorder.id }}</b>{% if order.for_preorder.comment %}, {{ order.for_preorder.comment }}{% endif %}</span>{% endif %}
+        {% if order.card_related_preorders_count %}<span>Передзамовлення: <b>{% for preorder in order.related_preorders.all %}№{{ preorder.id }}{% if not forloop.last %}, {% endif %}{% endfor %}</b></span>{% endif %}
+        {% if waybills %}<span>Нова Пошта: <b>{% for waybill in waybills %}{{ waybill.document_id }}{% if not forloop.last %}, {% endif %}{% endfor %}</b></span>{% endif %}
+    </p>
+    {% endif %}{% endwith %}
+
+    {% if supply_groups %}
+    <table class="pr-table">
+        <thead>
+            <tr>
+                <th class="pr-idx"></th>
+                <th class="pr-name">Назва{% if is_long %} (замовлення №{{ order.id }}){% endif %}</th>
+                <th>Пак. / Тести</th>
+                <th class="pr-cat">Категорія</th>
+                <th>REF</th>
+                <th>SMN</th>
+                <th class="pr-lot">LOT</th>
+                <th class="pr-qty">К-сть</th>
+                <th class="pr-date">Термін</th>
+                {% if not request.user.isClient %}<th class="pr-date pr-upd">Оновлено</th>{% if not order.isComplete %}<th class="pr-check" title="Позначка для збирання замовлення">✓</th>{% endif %}{% endif %}
+            </tr>
+        </thead>
+        {% for group in supply_groups %}{% with lines=group.items %}
+        <tbody>
+            {% for el in lines %}
+            <tr>
+                {% if forloop.first %}{% with supply=el.generalSupply rows=lines|length %}
+                <td class="pr-idx" rowspan="{{ rows }}">{{ group.counter }}.</td>
+                <td class="pr-name" rowspan="{{ rows }}">{% if supply %}{{ supply.name }}{% else %}{{ el.internalName|default:"—" }}{% endif %}</td>
+                <td rowspan="{{ rows }}">{{ supply.package_and_tests|default_if_none:"" }}</td>
+                <td rowspan="{{ rows }}">{{ supply.category.name|default_if_none:"" }}</td>
+                <td rowspan="{{ rows }}">{% if supply %}{{ supply.ref|default_if_none:"" }}{% else %}{{ el.internalRef|default_if_none:"" }}{% endif %}</td>
+                <td rowspan="{{ rows }}">{{ supply.SMN_code|default_if_none:"" }}</td>
+                {% endwith %}{% endif %}
+                <td class="pr-lot">{{ el.lot|default_if_none:"" }}</td>
+                <td class="pr-qty">{{ el.count_in_order }}</td>
+                <td class="pr-date pr-exp">{{ el.date_expired|date:"d.m.Y" }}</td>
+                {% if not request.user.isClient %}<td class="pr-date pr-upd">{% if el.date_created %}{{ el.date_created|date:"d.m.Y" }}{% else %}{{ el.supply.dateCreated|date:"d.m.Y" }}{% endif %}</td>{% if not order.isComplete %}<td class="pr-check"><i></i></td>{% endif %}{% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% endwith %}{% endfor %}
+    </table>
+    {% else %}<p class="pr-empty">Товарів у замовленні немає</p>{% endif %}
+</article>

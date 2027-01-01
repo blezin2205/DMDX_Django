@@ -2904,12 +2904,20 @@ def _order_detail_print_sheet_data(order_id):
         'supply_in_preorder__supply_for_order',
     )
     supply_groups = _group_order_supplies_for_display(supplies_qs)
-    total_supply_rows = sum(len(g['items']) for g in supply_groups)
+    lines = [line for group in supply_groups for line in group['items']]
     return {
         'order': order,
         'supply_groups': supply_groups,
-        'total_supply_rows': total_supply_rows,
+        'total_units': sum(line.count_in_order or 0 for line in lines),
+        'is_long': len(lines) > 20,   # не вміщується на один аркуш
     }
+
+
+def _render_orders_print(request, sheets, back_url):
+    # заголовок стає назвою файлу, коли друкують у PDF
+    title = f"Замовлення №{sheets[0]['order'].id}" if len(sheets) == 1 else f'Замовлення ({len(sheets)})'
+    return render(request, 'supplies/orders/orderDetail_print.html',
+                  {'title': title, 'print_orders': sheets, 'back_url': back_url})
 
 
 @login_required(login_url='login')
@@ -2933,15 +2941,7 @@ def orderDetail_print_bulk(request):
         if sheet:
             print_orders.append(sheet)
 
-    return render(
-        request,
-        'supplies/orders/orderDetail_print_bulk.html',
-        {
-            'title': f'Друк — {len(print_orders)} замовлень',
-            'print_orders': print_orders,
-            'is_print': True,
-        },
-    )
+    return _render_orders_print(request, print_orders, reverse('orders'))
 
 
 @login_required(login_url='login')
@@ -2951,17 +2951,8 @@ def orderDetail_print(request, order_id):
     if not sheet:
         raise Http404
 
-    return render(
-        request,
-        'supplies/orders/orderDetail_print.html',
-        {
-            'title': f'Друк — Замовлення № {order_id}',
-            'order': sheet['order'],
-            'supply_groups': sheet['supply_groups'],
-            'total_supply_rows': sheet['total_supply_rows'],
-            'is_print': True,
-        },
-    )
+    back_url = f"{reverse('orderDetail', args=[order_id, 0])}?{urlencode({'next': _safe_back_url(request, '/orders')})}"
+    return _render_orders_print(request, [sheet], back_url)
 
 
 def _safe_back_url(request, default):

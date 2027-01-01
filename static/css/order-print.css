@@ -1,0 +1,62 @@
+/* Друк замовлень: альбомний A4. Усе, що має значення, читається і на чорно-білому принтері без друку фону. */
+@page {
+    size: A4 landscape;
+    margin: 9mm 8mm 10mm;
+    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt system-ui, sans-serif; color: #444; }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9edf3; color: #000; font: 9.5pt/1.3 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+
+/* панель на екрані */
+.pr-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #dde3ec; background: #fff; font-size: 14px; }
+.pr-bar span { margin-left: auto; color: #5f7085; }
+.pr-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border: 1px solid #c9d3e0; border-radius: 8px; background: #fff; color: #16202c; font: 600 14px/1 inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+.pr-btn:hover { border-color: #10407a; }
+.pr-btn--main { border-color: #10407a; background: #10407a; color: #fff; }
+.pr-btn--main:hover { filter: brightness(1.15); }
+.pr-btn:focus-visible { outline: 2px solid #10407a; outline-offset: 2px; }
+.pr-paper { width: 297mm; max-width: calc(100% - 24px); margin: 18px auto; padding: 9mm 8mm; background: #fff; box-shadow: 0 4px 22px rgba(16, 32, 54, .16); overflow-x: auto; }
+
+/* шапка замовлення */
+.pr-order + .pr-order { margin-top: 7mm; padding-top: 6mm; border-top: 1px dashed #777; }
+.pr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10mm; break-after: avoid; }
+.pr-head h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 3mm; margin: 0; font-size: 16pt; line-height: 1.15; }
+.pr-state { padding: .4mm 2mm; border: 1px solid #000; border-radius: 1.2mm; font-size: 8.5pt; font-weight: 600; white-space: nowrap; }
+.pr-org { margin: 1mm 0 0; font-size: 12pt; font-weight: 600; }
+.pr-org span { font-weight: 400; }
+.pr-facts { display: flex; flex: none; gap: 7mm; margin: 0; }
+.pr-facts dt { color: #444; font-size: 8pt; }
+.pr-facts dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.pr-facts small { display: block; font-size: 8.5pt; font-weight: 400; }
+.pr-comment { margin: 2.5mm 0 0; padding: 1mm 3mm; border-left: 1mm solid #000; font-size: 10.5pt; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.pr-links { display: flex; flex-wrap: wrap; gap: 0 7mm; margin: 2mm 0 0; font-size: 8.5pt; }
+
+/* таблиця */
+.pr-table { width: 100%; margin-top: 3mm; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pr-table th, .pr-table td { padding: 1.1mm 1.6mm; text-align: center; vertical-align: middle; overflow-wrap: break-word; }
+.pr-table thead th { padding-block: 1.3mm; border-block: 1.5px solid #000; font-size: 8.5pt; font-weight: 700; white-space: nowrap; }
+.pr-table tbody { break-inside: avoid; border-bottom: 1px solid #999; }
+.pr-table tbody tr + tr td { border-top: 1px dotted #999; }
+.pr-table .pr-idx { width: 9mm; padding-inline: 0 1mm; color: #444; text-align: right; }
+.pr-table .pr-name { width: 24%; text-align: left; }
+.pr-table tbody .pr-name { font-size: 10pt; font-weight: 600; line-height: 1.2; }
+.pr-table .pr-cat { width: 36mm; }
+.pr-table .pr-lot { width: 11%; }
+.pr-table tbody .pr-lot { font-weight: 600; }
+.pr-table .pr-qty { width: 13mm; }
+.pr-table tbody .pr-qty { font-size: 11.5pt; font-weight: 700; }
+.pr-table .pr-date { width: 21mm; white-space: nowrap; }
+.pr-table tbody .pr-exp { font-weight: 600; }
+.pr-table .pr-upd { color: #444; font-size: 8.5pt; font-weight: 400; }
+.pr-table .pr-check { width: 9mm; }
+.pr-check i { display: block; width: 4mm; height: 4mm; margin: 0 auto; border: 1px solid #000; border-radius: .6mm; }
+.pr-empty { padding: 6mm 0; text-align: center; }
+
+@media print {
+    body { background: #fff; }
+    .pr-bar { display: none; }
+    .pr-paper { width: auto; max-width: none; margin: 0; padding: 0; box-shadow: none; overflow: visible; }
+    /* коротке замовлення не розриваємо між аркушами; довге починається одразу і переносить заголовки стовпців */
+    .pr-order:not(.is-long) { break-inside: avoid; }
+}

@@ -1,34 +1,24 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}{% comment %}Друк одного замовлення або кількох вибраних.{% endcomment %}<!DOCTYPE html>
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Друк — Замовлення №{{ order.id }}</title>
-    <link rel="stylesheet" href="{% static 'css/order-detail.css' %}" type="text/css">
-    <link rel="stylesheet" href="{% static 'css/order-detail-print.css' %}" type="text/css">
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="{% static 'css/order-print.css' %}" type="text/css">
 </head>
 <body>
-<div class="order-detail-print-page">
-    <div class="order-detail-print-toolbar no-print">
-        <a href="{% url 'orderDetail' order.id 0 %}?next={{ request.GET.next|default:'/orders'|urlencode }}" class="order-detail-print-btn">
-            ← Назад
-        </a>
-        <div class="order-detail-print-toolbar-actions">
-            <span style="font-size: 0.82rem; color: #64748b;">Всього позицій: {{ total_supply_rows }}</span>
-            <button type="button" class="order-detail-print-btn order-detail-print-btn--primary" onclick="window.print()">
-                Друкувати
-            </button>
-        </div>
-    </div>
-
-    {% include 'partials/orders/orderDetail_print_sheet.html' %}
+<div class="pr-bar">
+    <a href="{{ back_url }}" class="pr-btn">← Назад</a>
+    <span>Замовлень: {{ print_orders|length }}</span>
+    {% if print_orders %}<button type="button" class="pr-btn pr-btn--main" onclick="window.print()">Друкувати</button>{% endif %}
 </div>
-
-<script>
-    window.addEventListener('load', function () {
-        window.print();
-    });
-</script>
+<main class="pr-paper">
+    {% for sheet in print_orders %}
+        {% include 'partials/orders/orderDetail_print_sheet.html' with order=sheet.order supply_groups=sheet.supply_groups total_units=sheet.total_units is_long=sheet.is_long %}
+    {% empty %}
+        <p class="pr-empty">Замовлення для друку не знайдено.</p>
+    {% endfor %}
+</main>
+{% if print_orders %}<script>window.addEventListener('load', function () { window.print(); });</script>{% endif %}
 </body>
 </html>
