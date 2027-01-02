@@ -21,6 +21,8 @@
 .md-error { margin: 0 0 12px; padding: 8px 12px; border: 1px solid #b3281e; border-radius: 8px; background: #fce7e4; color: #b3281e; font-size: .86rem; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
 .modal-body.p-0 > div > .md-error, #npModalContent > div > .md-error { margin: 16px; }
 .md-empty { margin: 0; padding: 22px 12px; color: #5f7085; text-align: center; }
+#npModalComment { white-space: pre-line; }
+.ex-field > textarea.md-comment { min-height: 130px; }
 .md-note { margin: 0; color: #5f7085; font-size: .82rem; line-height: 1.45; }
 
 /* форма */
@@ -62,6 +64,9 @@
 .md-choice:hover { background: #f6f8fb; }
 .md-choice:has(input:checked) { border-color: #10407a; background: #e4ecf8; }
 .md-choice input { width: 17px; height: 17px; margin: 0; accent-color: #10407a; }
+.md-choice.is-off { cursor: default; }
+.md-choice.is-off:hover { background: none; }
+.md-choice.is-off b { color: #5f7085; }
 .md-choice b { font-size: .92rem; }
 .md-choice small { display: -webkit-box; overflow: hidden; color: #5f7085; font-size: .82rem; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .md-choice .oc-chip { margin-left: 6px; }
@@ -114,3 +119,6 @@
 .modal .crm-btn.od-confirm { border-color: #b3281e; background: #b3281e; color: #fff; }
 .modal .crm-btn.od-confirm > i { color: inherit; }
 .modal .crm-btn.od-confirm:hover:not(:disabled) { filter: brightness(1.12); }
+
+/* масова відправка */
+.ob-note { margin: 0 0 12px; }

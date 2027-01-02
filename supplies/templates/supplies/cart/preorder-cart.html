@@ -31,27 +31,27 @@
 </tbody>
 {% endblock %}
 
-{% block cart_details %}
-<section class="crm-card ct-details" aria-label="Для кого">
-    <div class="ct-line">
-        {% if only_place %}
-        <span class="ct-org"><span>Організація:</span> <b>{{ only_place.name }}</b>{% if only_place.city_ref.name %}<span>, {{ only_place.city_ref.name }}</span>{% endif %}</span>
-        {% else %}
-        {% include 'partials/cart/_place_select.html' with target_kind='preorder' %}
-        {% endif %}
-        {% if not isClient %}
-        <div class="go-seg" id="cart-preorder-type" role="group" aria-label="Що створити">
-            <input type="radio" name="preorderType" id="typePreorder" value="new_preorder"{% if posted.preorderType != 'new_agreement' %} checked{% endif %}><label for="typePreorder">Передзамовлення</label>
-            <input type="radio" name="preorderType" id="typeAgreement" value="new_agreement"{% if posted.preorderType == 'new_agreement' %} checked{% endif %}><label for="typeAgreement">Договір</label>
-        </div>
-        {% endif %}
-        <label class="ct-check" title="Без позначки нове передзамовлення чекатиме підтвердження"><input class="form-check-input" type="checkbox" name="isComplete"{% if confirmed %} checked{% endif %}>Підтверджено</label>
-        {% if not isClient %}<label class="ct-check"><input class="form-check-input" type="checkbox" name="isPinned"{% if 'isPinned' in posted %} checked{% endif %}><i class="bi bi-pin-angle" aria-hidden="true"></i>Закріпити</label>{% endif %}
-    </div>
-    <div id="cart-target">{% include 'partials/cart/_target_preorder.html' %}</div>
-</section>
+{% block cart_place %}
+<div class="ct-line">
+    {% if only_place %}
+    <span class="ct-org"><span>Організація:</span> <b>{{ only_place.name }}</b>{% if only_place.city_ref.name %}<span>, {{ only_place.city_ref.name }}</span>{% endif %}</span>
+    {% else %}
+    {% include 'partials/cart/_place_select.html' with target_kind='preorder' %}
+    {% endif %}
+</div>
+<div id="cart-target">{% include 'partials/cart/_target_preorder.html' %}</div>
 {% endblock %}
 
-{% block cart_fields %}<input type="text" class="go-comment" name="comment" maxlength="{{ comment_max }}" value="{{ posted.comment }}" placeholder="Коментар" aria-label="Коментар">{% endblock %}
+{% block cart_extra %}
+{% if not isClient %}
+<div class="go-seg" id="cart-preorder-type" role="group" aria-label="Що створити">
+    <input type="radio" name="preorderType" id="typePreorder" value="new_preorder"{% if posted.preorderType != 'new_agreement' %} checked{% endif %}><label for="typePreorder">Передзамовлення</label>
+    <input type="radio" name="preorderType" id="typeAgreement" value="new_agreement"{% if posted.preorderType == 'new_agreement' %} checked{% endif %}><label for="typeAgreement">Договір</label>
+</div>
+{% endif %}
+<label class="ct-check" title="Без позначки нове передзамовлення чекатиме підтвердження"><input class="form-check-input" type="checkbox" name="isComplete"{% if confirmed %} checked{% endif %}>Підтверджено</label>
+{% if not isClient %}<label class="ct-check"><input class="form-check-input" type="checkbox" name="isPinned"{% if 'isPinned' in posted %} checked{% endif %}><i class="bi bi-pin-angle" aria-hidden="true"></i>Закріпити</label>{% endif %}
+{% endblock %}
+
 {% block cart_buttons %}<button class="crm-btn go-primary" type="submit" name="save" id="go-create"><i class="bi bi-cart-plus"></i><span>Створити передзамовлення</span></button>{% endblock %}
 {% block cart_modal %}{% include 'partials/cart/_preorder_info_modal.html' %}{% endblock %}

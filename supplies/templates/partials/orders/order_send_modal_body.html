@@ -1,0 +1,38 @@
+{% comment %}Пояснення перед відправкою вибраних замовлень. Відправляє order-send.js.{% endcomment %}
+<div class="modal-header">
+    <h5 class="modal-title" id="orderSendModalLabel">Відправити вибрані замовлення?</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+</div>
+<div class="modal-body">
+    {% if rows %}
+    <div class="od-warning">
+        <b>Скасувати відправку буде неможливо.</b>
+        <ul>
+            <li>Товари з цих замовлень спишуться зі складу. Партія, якої не лишиться, зникне зі складу.</li>
+            <li>Бронювання зменшаться, а товари з передзамовлень зарахуються як поставлені.</li>
+            <li>Замовлення перейдуть у «Відправлені» із сьогоднішньою датою. Відправником будете вказані ви.</li>
+            <li>Накладні Нової Пошти ця дія не створює.</li>
+            {% if not_handed_over %}<li>Наявні накладні залишаться. Якщо не передати посилку Новій Пошті протягом 3 днів після створення накладної, її буде видалено автоматично.</li>{% endif %}
+        </ul>
+    </div>
+    {% if without_waybill %}<div class="np-existing ob-note"><b>Без накладної: {{ without_waybill }}.</b> Якщо ці замовлення їдуть Новою Поштою, спершу створіть накладні на їхніх картках: після відправки цієї кнопки там уже не буде.</div>{% endif %}
+    <div class="md-scroll">
+        <table class="md-table od-table">
+            <thead><tr><th>Замовлення</th><th>Накладні НП</th><th>Результат</th></tr></thead>
+            <tbody>
+                {% for row in rows %}
+                <tr data-send-url="{% url 'order_send' row.order.id %}">
+                    <td><b>№{{ row.order.id }}</b><small>{{ row.order.place.name }}{% if row.order.place.city_ref.name %}, {{ row.order.place.city_ref.name }}{% endif %}</small></td>
+                    <td>{% for waybill in row.waybills %}<div class="od-waybill">{{ waybill.document_id }}<small>{{ waybill.tracking.status_desc|default:"Накладну створено" }}</small></div>{% empty %}<span class="md-note">Немає</span>{% endfor %}</td>
+                    <td class="od-result" aria-live="polite">Буде відправлено</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="md-empty">Цих замовлень уже немає або їх відправили. Оновіть сторінку.</p>{% endif %}
+</div>
+<div class="modal-footer">
+    <button type="button" class="crm-btn" data-bs-dismiss="modal">{% if rows %}Скасувати{% else %}Закрити{% endif %}</button>
+    {% if rows %}<button type="button" class="crm-btn go-primary" data-send-confirm><i class="bi bi-send"></i>Відправити: {{ rows|length }}</button>{% endif %}
+</div>

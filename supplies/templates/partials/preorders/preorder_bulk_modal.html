@@ -1,0 +1,7 @@
+{% comment %}Вікно масових дій передзамовлень. Відкриває й виконує preorders-bulk.js.{% endcomment %}
+<div class="modal fade" id="preorderBulkModal" tabindex="-1" aria-labelledby="preorderBulkModalLabel" aria-hidden="true"
+     data-close-url="{% url 'preorder_close_modal' %}" data-order-url="{% url 'preorder_order_modal' %}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down md-lg">
+        <div class="modal-content crm oc" id="preorderBulkModalContent"></div>
+    </div>
+</div>

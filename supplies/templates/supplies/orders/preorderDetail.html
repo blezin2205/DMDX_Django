@@ -50,3 +50,4 @@
 </script>
 {% endif %}
 {% endblock %}
+{% block extra_js %}{% if can_reopen %}<script src="{% static 'js/preorders-bulk.js' %}"></script>{% endif %}{% endblock %}

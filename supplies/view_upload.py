@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import *
 from django.http import HttpResponse
 from django.utils.http import url_has_allowed_host_and_scheme
-from xlsxwriter.workbook import Workbook
+from supplies.excel_sheets.report import CATEGORY, COUNT, EXPIRES, LOT, NAME, REF, Report, product_cells, totals_line
 from django.db.models import Sum
 from .tasks import (
     makeDataUpload_nonCelery,
@@ -639,71 +639,21 @@ def add_gen_sup_in_delivery_order_manual_list_save_action(request):
 @login_required(login_url='login')
 @allowed_users(allowed_roles=['admin'])
 def delivery_order_export_to_excel(request, delivery_order_id):
-    del_order = DeliveryOrder.objects.get(id=delivery_order_id)
-    supplies = del_order.deliverysupplyincart_set.filter(isRecognized=True).order_by('general_supply__name')
-    date_created = del_order.date_created.strftime("%d.%m.%Y")
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f"attachment; filename=Delivery_{del_order.id}_{date_created}.xlsx"
-
-    wb = Workbook(response, {'in_memory': True})
-    ws = wb.add_worksheet(f'Delivery_{del_order.id}_{date_created}')
-    format = wb.add_format({'bold': True})
-    format.set_font_size(16)
-
-    columns_table = [{'header': '№'},
-                     {'header': 'ACTION'},
-                     {'header': 'Назва товару'},
-                     {'header': 'REF'},
-                     {'header': 'LOT'},
-                     {'header': 'К-ть'},
-                     {'header': 'Тер.прид.'},
-                     {'header': 'Категорія'},
-                     ]
-
-    ws.write(0, 0, f'Загальний список товарів поставки #{del_order.id} від {date_created}', format)
-
-    format = wb.add_format({'num_format': 'dd.mm.yyyy'})
-    format.set_font_size(12)
-
-    row_num = 3
-
-    for row in supplies:
-        row_num += 1
-        action = ''
-        name = ''
-        ref = ''
-        lot = ''
-        category = ''
-        if row.isHandleAdded:
-            action = 'Вручну'
-        else:
-            action = 'Скан'
-
-        if row.general_supply:
-            name = row.general_supply.name
-            ref = row.general_supply.ref
-            category = row.general_supply.category.name if row.general_supply.category else ''
-
-        lot = row.supplyLot
-        count = row.count
-        date_expired = row.expiredDate.strftime("%d.%m.%Y") if row.expiredDate else ''
-
-        val_row = [action, name, ref, lot, count, date_expired, category]
-
-        for col_num in range(len(val_row)):
-            ws.write(row_num, 0, row_num - 3)
-            ws.write(row_num, col_num + 1, str(val_row[col_num]), format)
-
-    ws.set_column(0, 0, 5)
-    ws.set_column(1, 1, 15)
-    ws.set_column(2, 2, 35)
-    ws.set_column(3, 4, 15)
-    ws.set_column(5, 6, 10)
-    ws.set_column(7, 7, 12)
-
-    ws.add_table(3, 0, row_num, len(columns_table) - 1, {'columns': columns_table})
-    wb.close()
-    return response
+    del_order = get_object_or_404(DeliveryOrder, id=delivery_order_id)
+    lines = del_order.deliverysupplyincart_set.filter(isRecognized=True).select_related(
+        'general_supply__category').order_by('general_supply__name')
+    rows = []
+    for line in lines:
+        name, _, category, ref, _ = product_cells(line.general_supply)
+        rows.append(['Вручну' if line.isHandleAdded else 'Скан', name, ref, line.supplyLot, line.count or 0,
+                     line.expiredDate, category])
+    date_created = f'{del_order.date_created:%d.%m.%Y}'
+    report = Report(f'Поставка №{del_order.id} від {date_created}')
+    report.add_table(f'Поставка №{del_order.id}', [
+        ('title', f'Товари поставки №{del_order.id} від {date_created}'),
+        ('info', totals_line(len(rows), sum(row[4] for row in rows))),
+    ], [('Додано', 11), NAME, REF, LOT, COUNT, EXPIRES, CATEGORY], rows)
+    return report.finish()
 
 
 def _search_general_supply_by_name(query, *, limit=30):

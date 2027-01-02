@@ -1,0 +1,7 @@
+{% load static %}
+<div class="modal fade" id="orderSendModal" tabindex="-1" aria-labelledby="orderSendModalLabel" aria-hidden="true" data-url="{% url 'order_send_modal' %}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down md-lg">
+        <div class="modal-content crm oc" id="orderSendModalContent"></div>
+    </div>
+</div>
+<script src="{% static 'js/order-send.js' %}"></script>

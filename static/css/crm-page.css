@@ -261,16 +261,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.crm-bulk-end {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: .82rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-
 /* ---------- список ---------- */
 #order_delete_cell,
 #preorders-list { transition: opacity .15s ease; }
@@ -289,7 +279,7 @@
     .crm-dates { flex-basis: 100%; }
     .crm-dates input { flex: 1; min-width: 0; }
     .crm-bulk { top: 0; }
-    .crm-bulk-end { margin-left: 0; }
+    .crm-bulk-sep { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -305,3 +295,31 @@
     background: transparent;
     margin-bottom: 6px;
 }
+
+/* замовлення й передзамовлення: вибір ліворуч без рамки, дії в рамці. Висота однакова і без вибору, щоб список не стрибав */
+.crm-bulk.crm-bulk--flow {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0;
+    margin-bottom: 12px;
+    border: 0;
+    background: #fff;
+    box-shadow: none;
+}
+.crm-bulk--flow > .crm-bulk-group { flex: none; flex-wrap: nowrap; }
+.crm-bulk--flow > .crm-bulk-group .crm-btn { padding: 0 10px; }
+.crm-bulk--flow .crm-bulk-sep { margin: 0 2px; }
+.crm-bulk--flow.has-selection .crm-bulk-label,
+.crm-bulk--flow:not(.has-selection) > .crm-bulk-buttons { display: none; }
+.crm-bulk--flow > .crm-bulk-buttons {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 6px;
+    border: 1px solid #a9c0de;
+    border-radius: 10px;
+    background: #f3f7fd;
+    box-shadow: 0 6px 18px rgba(16, 32, 54, .12);
+}
+.crm-bulk-danger { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }

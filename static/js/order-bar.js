@@ -39,6 +39,16 @@
     form.addEventListener('change', sync);
     document.body.addEventListener('htmx:afterSettle', (event) => { if (form.contains(event.target)) sync(); });
 
+    // коментар в один рядок росте разом із текстом; у кошиках поле одразу високе
+    const comment = find('.go-comment');
+    function fitComment() {
+        if (comment.rows > 1) return;
+        comment.style.height = 'auto';
+        comment.style.height = comment.scrollHeight + comment.offsetHeight - comment.clientHeight + 'px';
+    }
+    comment.addEventListener('input', fitComment);
+    window.addEventListener('resize', fitComment);
+
     // Enter у полі не створює замовлення випадково
     form.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && event.target.matches('input')) {
@@ -56,6 +66,8 @@
     window.addEventListener('pageshow', () => {
         delete form.dataset.sent;
         form.dispatchEvent(new Event('change'));
+        fitComment();
     });
     sync();
+    fitComment();
 })();

@@ -6,9 +6,10 @@ from django.utils import timezone
 
 from .access import visible_to
 from .generate_order import (
-    GenerateOrderError, ORDER_COMMENT_MAX, _add_line, _book, _free_on_stock, _hold, _target_order,
+    GenerateOrderError, ORDER_COMMENT_MAX, _add_line, _book, _free_on_stock, _hold, _target_order, clean_comment,
 )
 from .models import OrderInCart, Place, PreOrder, PreorderInCart, Supply, SupplyInPreorder
+from .order_to_preorder import LINKABLE_STATES, matching_lines
 
 
 def order_cart_rows(cart, posted=None):
@@ -34,10 +35,11 @@ def preorder_cart_rows(cart, posted=None):
 def order_targets(place, cart):
     """Відкриті замовлення організації та її передзамовлення, до яких можна прив'язати нове замовлення."""
     in_cart = set(cart.supplyinorderincart_set.values_list('supply__general_supply', flat=True))
-    preorders = list(place.getUcompletePreorderSet().prefetch_related('supplyinpreorder_set').order_by('-id'))
+    preorders = list(place.preorder_set.filter(state_of_delivery__in=LINKABLE_STATES)
+                     .prefetch_related('supplyinpreorder_set').order_by('-id'))
     for preorder in preorders:
-        preorder.matching = len(in_cart & {line.generalSupply_id for line in preorder.supplyinpreorder_set.all()})
-    preorders.sort(key=lambda preorder: not preorder.matching)  # спершу ті, де є товар із кошика
+        preorder.common_goods = sorted(matching_lines(preorder.supplyinpreorder_set.all(), in_cart - {None}))
+    preorders.sort(key=lambda preorder: not preorder.common_goods)  # спершу ті, де є товар із кошика
     return {'uncompleted_orders': place.order_set.filter(isComplete=False).order_by('-id'), 'preorders': preorders}
 
 
@@ -87,6 +89,25 @@ def _picked_from_cart(cart, data):
     return picked
 
 
+def _preorder_to_link(place, data, picked):
+    """Вибране передзамовлення і {товар: його рядок} для спільних товарів; (None, {}) — без прив'язки."""
+    pk = data.get('selectedPreorder') or ''
+    if not pk:
+        return None, {}
+    preorder = place.preorder_set.select_for_update().filter(
+        pk=pk, state_of_delivery__in=LINKABLE_STATES).first() if pk.isdecimal() else None
+    if preorder is None:
+        raise GenerateOrderError(f'Передзамовлення №{pk} вже виконане або видалене. Виберіть інше.')
+    lines = _lines_for(preorder, picked)
+    if not lines:
+        raise GenerateOrderError(f'У передзамовленні №{pk} немає вибраних у кошику товарів, які ще треба поставити. Виберіть інше або «Не прив\'язувати».')
+    return preorder, lines
+
+
+def _lines_for(preorder, picked):
+    return matching_lines(preorder.supplyinpreorder_set.order_by('id'), {supply.general_supply_id for supply, _ in picked})
+
+
 def checkout_order_cart(cart_id, place, data, user, *, comment, date_to_send):
     """Нове замовлення або доповнення відкритого. Повертає (замовлення, чи нове). Викликати в транзакції."""
     cart = _locked_cart(OrderInCart.objects.filter(pk=cart_id))
@@ -94,18 +115,12 @@ def checkout_order_cart(cart_id, place, data, user, *, comment, date_to_send):
     order, is_new = _target_order(place, data, user, comment=comment, date_to_send=date_to_send)
     if is_new:
         order.userCreated = cart.userCreated or user
-        pk = data.get('selectedPreorder') or ''
-        if pk:
-            order.for_preorder = place.getUcompletePreorderSet().filter(pk=pk).first() if pk.isdecimal() else None
-            if order.for_preorder is None:
-                raise GenerateOrderError(f'Передзамовлення №{pk} вже виконане або видалене. Виберіть інше.')
+        order.for_preorder, lines = _preorder_to_link(place, data, picked)
+    else:
+        lines = _lines_for(order.for_preorder, picked) if order.for_preorder else {}
     if data.get('isPinned') is not None:
         order.isPinned = True
     order.save()
-
-    lines = {}
-    if order.for_preorder:
-        lines = {line.generalSupply_id: line for line in order.for_preorder.supplyinpreorder_set.order_by('-id')}
     for supply, count in picked:
         _add_line(order, lines.get(supply.general_supply_id), supply, count)
         _hold(supply, count)
@@ -114,10 +129,12 @@ def checkout_order_cart(cart_id, place, data, user, *, comment, date_to_send):
 
 
 def book_order_cart(cart_id, place, data):
-    """Бронює вміст кошика для організації, без прив'язки до передзамовлення."""
+    """Бронює вміст кошика для організації; спільні товари — для вибраного передзамовлення."""
     cart = _locked_cart(OrderInCart.objects.filter(pk=cart_id))
-    for supply, count in _picked_from_cart(cart, data):
-        _book(place, None, supply, count)
+    picked = _picked_from_cart(cart, data)
+    _, lines = _preorder_to_link(place, data, picked)
+    for supply, count in picked:
+        _book(place, lines.get(supply.general_supply_id), supply, count)
     cart.delete()
 
 
@@ -132,7 +149,7 @@ def checkout_preorder_cart(cart_id, place, data, user, *, comment, is_complete):
     if not totals:
         raise GenerateOrderError('Вкажіть кількість хоча б для одного товару.')
 
-    comment = (comment or '').strip()
+    comment = clean_comment(comment)
     pk = data.get('selected_non_completed_preorder') or ''
     is_new = not pk
     if is_new:
@@ -147,7 +164,7 @@ def checkout_preorder_cart(cart_id, place, data, user, *, comment, is_complete):
         preorder = pk.isdecimal() and open_preorders(place, user).select_for_update(of=('self',)).filter(pk=pk).first()
         if not preorder:
             raise GenerateOrderError(f'До передзамовлення №{pk} вже не можна додати товар. Виберіть інше чи створіть нове.')
-        preorder.comment = ' / '.join(filter(None, [preorder.comment, comment])) or None
+        preorder.comment = '\n'.join(filter(None, [preorder.comment, comment])) or None
     if preorder.comment and len(preorder.comment) > ORDER_COMMENT_MAX:
         raise GenerateOrderError(f'Коментар задовгий: разом із наявним має бути до {ORDER_COMMENT_MAX} символів.')
     preorder.save()

@@ -3,6 +3,7 @@ import pytz
 
 import requests
 from django.urls import reverse, reverse_lazy
+from .generate_order import ORDER_COMMENT_MAX, clean_comment
 from .models import *
 from .query_utils import places_for_filter_queryset, place_choice_label, uk_sort_key
 from django.forms import ModelForm, Form
@@ -391,7 +392,14 @@ class NewCategoryForm(ModelForm):
         return _unique_name(self, 'Така категорія вже є')
 
 
+class CommentField(forms.CharField):
+    """Багаторядковий коментар: довжина перевіряється вже після зведення переносів до одного символу."""
+    def to_python(self, value):
+        return super().to_python(clean_comment(value))
+
+
 class OrderInCartForm(ModelForm):
+    comment = CommentField(max_length=ORDER_COMMENT_MAX, required=False)
     dateToSend = forms.DateField(
         widget=forms.DateInput(attrs={'type': 'date', 'min': datetime.datetime.now(pytz.timezone('Europe/Kiev')).date()}),
         initial=None,

@@ -8,8 +8,14 @@ from django.utils import timezone
 
 from .access import visible_to
 from .models import BookedOrderInCart, Order, Supply, SupplyInBookedOrder, SupplyInOrder
+from .order_to_preorder import matching_lines
 
 ORDER_COMMENT_MAX = Order._meta.get_field('comment').max_length
+
+
+def clean_comment(text):
+    """Коментар без зайвих країв; перенос рядка з браузера (CRLF) рахується за один символ."""
+    return (text or '').replace('\r\n', '\n').replace('\r', '\n').strip()
 
 
 class GenerateOrderError(Exception):
@@ -47,10 +53,11 @@ def build_rows(preorder, posted=None):
         booked_total = sum(b.count_in_order or 0 for b in booked)
         booked_free = sum(_free_in_booking(b) for b in booked)
         in_orders = list(line.supplyinorder_set.all())
-        # Товар із броні вже враховано в booked_total, тож тут лише взяте зі складу.
+        # Товар із броні цього рядка вже враховано в booked_total, тож тут лише решта.
+        own_bookings = {b.id for b in booked}
         in_open_orders = sum(
             i.count_in_order or 0 for i in in_orders
-            if i.supply_for_order and not i.supply_for_order.isComplete and not i.supply_in_booked_order_id
+            if i.supply_for_order and not i.supply_for_order.isComplete and i.supply_in_booked_order_id not in own_bookings
         )
         to_pick = max(debt - booked_total, 0)  # без цього вибір зі складу не пропонується
         left = max(to_pick - in_open_orders, 0)
@@ -194,7 +201,7 @@ def create_order(preorder, data, user, *, comment, date_to_send):
 
 def _target_order(place, data, user, *, comment, date_to_send):
     """Нове замовлення або вибране відкрите замовлення цієї організації (ще не збережене)."""
-    comment = (comment or '').strip()
+    comment = clean_comment(comment)
     is_new = data.get('orderAction') != 'existing'
     if is_new:
         order = Order(userCreated=user, place=place, comment=comment or None, dateToSend=date_to_send)
@@ -264,8 +271,8 @@ def create_order_from_booked_cart(cart_id, data, user, *, comment, date_to_send)
 
     order, is_new = _target_order(cart.place, data, user, comment=comment, date_to_send=date_to_send)
     # Старі замовлення прив'язані до одного передзамовлення: беремо його рядок, якщо бронь без свого.
-    order_lines = {} if is_new or not order.for_preorder else {
-        line.generalSupply_id: line for line in order.for_preorder.supplyinpreorder_set.order_by('-id')}
+    order_lines = {} if is_new or not order.for_preorder else matching_lines(
+        order.for_preorder.supplyinpreorder_set.order_by('id'), {booked.supply.general_supply_id for booked, _ in picked})
     order.save()
     preorders = {}
     for booked, count in picked:

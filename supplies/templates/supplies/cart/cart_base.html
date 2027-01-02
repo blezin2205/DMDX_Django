@@ -6,9 +6,9 @@
 <link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/home-stock.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}?v=2" type="text/css">
 <link rel="stylesheet" href="{% static 'css/booked-supplies.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/cart-page.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/cart-page.css' %}?v=5" type="text/css">
 <link rel="stylesheet" href="{% static 'css/preorder-preview.css' %}" type="text/css">
 {% endblock %}
 {% block container_class %}container-fluid crm-page home-page go-page cart-page{% endblock %}
@@ -43,10 +43,23 @@
         <div class="home-table-wrap">
             <table class="table home-stock cart-table">{% block cart_table %}{% endblock %}</table>
         </div>
-        {% block cart_details %}{% endblock %}
+        <div class="ct-panels">
+            <section class="crm-card ct-panel" aria-labelledby="ct-place-title">
+                <h2 id="ct-place-title">Організація</h2>
+                {% block cart_place %}{% endblock %}
+            </section>
+            <section class="crm-card ct-panel" aria-labelledby="ct-extra-title">
+                <h2 id="ct-extra-title">{% block cart_extra_title %}Додатково{% endblock %}</h2>
+                {% block cart_extra %}{% endblock %}
+            </section>
+            <section class="crm-card ct-panel" aria-labelledby="ct-comment-title">
+                <h2 id="ct-comment-title">Коментар</h2>
+                <textarea class="go-comment" name="comment" rows="4" maxlength="{{ comment_max }}" placeholder="До {{ comment_max }} символів" aria-labelledby="ct-comment-title">
+{{ posted.comment }}</textarea>
+            </section>
+        </div>
         <section class="go-bar" aria-label="Оформити">
             <p class="go-total" aria-live="polite"><b id="go-total"></b><span id="cart-hint" class="ct-hint" hidden>Виберіть організацію</span></p>
-            {% block cart_fields %}{% include 'partials/orders/_order_bar_fields.html' with tomorrow=True %}{% endblock %}
             <div class="go-actions">
                 {% block cart_buttons %}<button class="crm-btn go-primary" type="submit" name="save" id="go-create"><i class="bi bi-cart-plus"></i><span>Створити замовлення</span></button>{% endblock %}
             </div>
@@ -56,4 +69,4 @@
 {% block cart_modal %}{% endblock %}
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/cart-page.js' %}"></script><script src="{% static 'js/order-bar.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/cart-page.js' %}?v=5"></script><script src="{% static 'js/order-bar.js' %}?v=3"></script>{% endblock %}

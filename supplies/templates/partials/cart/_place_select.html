@@ -1,4 +1,4 @@
-{# Місто звужує список організацій (cart-page.js); після вибору організації завантажується, куди можна додати. Очікує places, place, target_kind #}
+{# Місто й пошук за назвою звужують список організацій (cart-page.js); після вибору організації завантажується, куди можна додати. Очікує places, place, target_kind #}
 {% regroup places by city_ref as place_groups %}
 {% if place_groups|length > 1 %}
 <label class="crm-select"><span>Місто</span>
@@ -8,7 +8,10 @@
     </select>
 </label>
 {% endif %}
-<label class="crm-select"><span>Організація</span>
+<label class="crm-search ct-search"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Пошук організації</span>
+    <input type="search" id="cart-place-search" placeholder="Пошук за назвою" autocomplete="off" spellcheck="false">
+</label>
+<label class="crm-select ct-place"><span>Організація</span>
     <select name="place_id" hx-get="{% url 'cart_target' target_kind %}" hx-trigger="change" hx-target="#cart-target" hx-params="place_id" hx-indicator="#cart-target">
         <option value="">Виберіть</option>
         {% for group in place_groups %}<optgroup label="{{ group.grouper.name }}" data-city="{{ group.grouper.id }}">

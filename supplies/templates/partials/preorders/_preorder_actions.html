@@ -33,4 +33,10 @@
             <i class="bi bi-trash"></i>
         </button>
     {% endif %}
+{% elif order.has_debt %}
+    {% if request.user|has_group:"admin" or request.user.is_staff %}
+        <button class="oc-iconbtn oc-iconbtn--primary" type="button" title="Повернути в роботу" aria-label="Повернути в роботу передзамовлення №{{ order.id }}" {% include 'partials/preorders/_preorder_reopen.html' %}>
+            <i class="bi bi-arrow-counterclockwise"></i>
+        </button>
+    {% endif %}
 {% endif %}

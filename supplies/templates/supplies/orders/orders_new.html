@@ -17,7 +17,7 @@
 {% block content %}
 <script src="{% static 'js/marking-print.js' %}"></script>
 <script src="{% static 'js/np-waybill.js' %}"></script>
-{% if request.user.is_staff %}{% include 'partials/orders/order_delete_modal.html' %}{% endif %}
+{% if request.user.is_staff %}{% include 'partials/orders/order_delete_modal.html' %}{% include 'partials/orders/order_send_modal.html' %}{% endif %}
 <div class="modal fade" id="npModal" tabindex="-1" aria-labelledby="npModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down md-lg">
         <div class="modal-content crm oc">
@@ -217,16 +217,13 @@
     </div>
 
     {% if request.user.is_staff %}
-    <div class="crm-bulk" id="orders-actions-panel" hidden>
-        <div class="crm-bulk-group" id="orders-action-group-selected">
-            <button type="button" class="crm-btn crm-btn--quiet" id="select-all-orders-btn"><i class="bi bi-check2-square"></i>Виділити всі</button>
-            <div class="crm-bulk-buttons" id="register_exls_selected_buttons">
-                {% include 'partials/register_butons_for_seelcted_orders.html' %}
-            </div>
+    <div class="crm-bulk crm-bulk--flow" id="orders-actions-panel" hidden>
+        <div class="crm-bulk-group">
+            <button type="button" class="crm-btn" id="select-all-orders-btn" title="Виділити всі" aria-label="Виділити всі"><i class="bi bi-check2-square"></i><span class="crm-bulk-label">Виділити всі</span></button>
+            <button type="button" class="crm-btn" id="orders-clear-selection" title="Зняти вибір" aria-label="Зняти вибір" hidden><i class="bi bi-x-lg"></i><span class="crm-btn-count" id="orders-selection-count" title="Вибрано замовлень" aria-live="polite"></span></button>
         </div>
-        <div class="crm-bulk-end" id="orders-selection-summary" hidden>
-            <span aria-live="polite" id="orders-selection-count"></span>
-            <button type="button" class="crm-btn crm-btn--quiet" id="orders-clear-selection">Зняти вибір</button>
+        <div class="crm-bulk-buttons" id="register_exls_selected_buttons">
+            {% include 'partials/register_butons_for_seelcted_orders.html' %}
         </div>
     </div>
     {% endif %}
@@ -310,6 +307,16 @@
         openOrderDelete(button.dataset.deleteSelected, ids, function () { location.replace(location.href); });
     });
 
+    document.body.addEventListener('click', function (event) {
+        if (!event.target.closest('[data-send-selected]')) {
+            return;
+        }
+        const ids = Array.from(getOrderSelectionCheckboxes())
+            .filter(function (checkbox) { return checkbox.checked; })
+            .map(function (checkbox) { return checkbox.value; });
+        openOrderSend(ids, function () { location.replace(location.href); });
+    });
+
     function checkedCount(checkboxes) {
         return Array.from(checkboxes).filter(function (checkbox) { return checkbox.checked; }).length;
     }
@@ -323,8 +330,8 @@
         const orderCount = checkedCount(orderBoxes);
 
         document.getElementById('select-all-orders-btn').disabled = orderCount === orderBoxes.length;
-        document.getElementById('orders-selection-count').textContent = 'Вибрано: ' + orderCount;
-        document.getElementById('orders-selection-summary').hidden = orderCount === 0;
+        document.getElementById('orders-selection-count').textContent = orderCount;
+        document.getElementById('orders-clear-selection').hidden = orderCount === 0;
         panel.classList.toggle('has-selection', orderCount > 0);
         panel.hidden = orderBoxes.length === 0;
     }

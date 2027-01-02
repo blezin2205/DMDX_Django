@@ -1,0 +1,10 @@
+<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">Коментар до замовлення №{{ order.id }}</h5>{% if order.place %}<p>{{ order.place.name }}</p>{% endif %}</div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+<div class="modal-body">
+    <div class="ex-field">
+        <textarea name="comment" class="md-comment" rows="6" maxlength="{{ comment_max }}" aria-label="Коментар" placeholder="Напишіть коментар. Enter починає новий рядок."
+                  onkeydown="if (event.key === 'Enter' &amp;&amp; (event.metaKey || event.ctrlKey)) { event.preventDefault(); this.form.querySelector('[name=save]').click(); }">
+{{ order.comment|default_if_none:"" }}</textarea>
+        <small>До {{ comment_max }} символів.{% if order.comment %} Щоб видалити коментар, очистьте поле і збережіть.{% endif %}</small>
+    </div>
+</div>
+<div class="modal-footer"><button class="crm-btn go-primary" type="submit" name="save"><i class="bi bi-check-lg"></i>Зберегти</button><button type="button" class="crm-btn" data-bs-dismiss="modal">Скасувати</button></div>

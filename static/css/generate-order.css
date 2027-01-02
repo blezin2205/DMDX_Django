@@ -71,7 +71,8 @@
 .go-field label { color: var(--oc-muted); }
 .go-date input, .go-target select, .go-comment { height: 34px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); padding: 0 9px; }
 .go-target select { width: 168px; }
-.go-comment { flex: 1 1 110px; min-width: 0; }
+/* росте разом із текстом (order-bar.js), далі гортається */
+.go-bar .go-comment { flex: 1 1 110px; min-width: 0; min-height: 34px; max-height: 128px; padding: 6px 9px; line-height: 20px; resize: none; overflow-y: auto; }
 .go-day { height: 34px; padding: 0 10px; border: 1px solid var(--oc-line); border-radius: 8px; background: #fff; color: var(--oc-ink); font-size: .82rem; font-weight: 600; }
 .go-day[aria-pressed="true"] { border-color: var(--oc-accent); background: var(--oc-accent-soft); color: var(--oc-accent); }
 .go-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--oc-grey-soft); }
@@ -83,7 +84,7 @@
 .go-actions .go-primary { border-color: var(--oc-accent); background: var(--oc-accent); color: #fff; }
 .go-actions .go-primary > i { color: inherit; }
 .go-actions .go-primary:hover:not(:disabled) { filter: brightness(1.15); background: var(--oc-accent); }
-.go-bar input:focus-visible, .go-bar select:focus-visible, .go-count:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 0; }
+.go-bar input:focus-visible, .go-bar select:focus-visible, .go-comment:focus-visible, .go-count:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 0; }
 
 @media (min-width: 1300px) {
     .go-table-wrap { overflow: visible; }
@@ -102,7 +103,7 @@
 }
 @media (max-width: 767.98px) {
     .go-bar { position: static; }
-    .go-target, .go-date, .go-comment, .go-actions { flex: 1 1 100%; }
+    .go-target, .go-date, .go-bar .go-comment, .go-actions { flex: 1 1 100%; }
     .go-target { flex-wrap: wrap; }
     .go-date input, .go-target select { flex: 1; min-width: 0; max-width: none; }
     .go-comment, .go-date input, .go-target select, .go-count { font-size: 16px; }

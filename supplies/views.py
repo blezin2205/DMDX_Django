@@ -13,8 +13,9 @@ from .cart_checkout import (
     book_order_cart, checkout_order_cart, checkout_preorder_cart, find_place, open_preorders,
     order_cart_rows, order_targets, preorder_cart_rows,
 )
-from .generate_order import ORDER_COMMENT_MAX, GenerateOrderError, build_rows, create_booking, create_order
+from .generate_order import ORDER_COMMENT_MAX, GenerateOrderError, build_rows, clean_comment, create_booking, create_order
 from .order_merge import can_merge, merge_orders
+from .preorder_bulk import bulk_allowed, clean_ids, with_debt
 from .models import *
 from .serializers import *
 from datetime import date
@@ -1031,7 +1032,6 @@ def childSupply(request):
         return export_child_supplies_xlsx(
             export_supplies,
             'Загальний список товарів (Без броні)',
-            suppFilter.qs.count(),
             use_available_count=True,
         )
 
@@ -1039,7 +1039,6 @@ def childSupply(request):
         return export_child_supplies_xlsx(
             supplies,
             'Загальний список товарів (Всі товари)',
-            suppFilter.qs.count(),
         )
     ua = get_user_agent(request)
     child_tpl = (
@@ -1362,7 +1361,6 @@ def orders(request):
             return _merge_response(request.user, request.POST.getlist('register_exls_selected_buttons'))
 
         if 'export_to_excel_choosed' in request.POST:
-            print('---------------------export_to_excel_choosed--------------------------------')
             selected_orders = request.POST.getlist('register_exls_selected_buttons')
             selected_orders = ordersObj.filter(id__in=selected_orders)
             return export_selected_orders_to_xlsx(selected_orders)
@@ -1529,7 +1527,7 @@ def orders_analytics(request):
 
 def _preorders_list_select_related(qs):
     """Картки списку звертаються до userCreated, place та place.city_ref — без цього сотні N+1."""
-    return qs.select_related('userCreated', 'place', 'place__city_ref').prefetch_related('userCreated__groups')
+    return with_debt(qs).select_related('userCreated', 'place', 'place__city_ref').prefetch_related('userCreated__groups')
 
 
 def _preorder_state_priority_qs(qs):
@@ -1586,14 +1584,6 @@ def _preorders_page(queryset, data, page_number):
     return page
 
 
-def _auto_close_completed_preorders(qs, *, staff_scope=False):
-    if staff_scope:
-        done_q = Q(state_of_delivery='Complete') | Q(state_of_delivery='Complete_Handle')
-        qs.filter(done_q).update(isClosed=True, isComplete=True, isPinned=False)
-    else:
-        qs.filter(state_of_delivery='Complete').update(isClosed=True, isComplete=True)
-
-
 PREORDERS_FILTER_FIELDS = (
     'state_of_delivery',
     'for_state_of_client',
@@ -1602,13 +1592,6 @@ PREORDERS_FILTER_FIELDS = (
     'date_range_min',
     'date_range_max',
     'archive_mode',
-)
-
-PREORDERS_BULK_ACTIONS = (
-    'print_choosed',
-    'print_choosed_and_status_updated',
-    'mark_as_delivery_completed',
-    'set_is_closed',
 )
 
 
@@ -1644,37 +1627,20 @@ def _preorders_tabs(qs):
     return tabs
 
 
-def _preorders_bulk_allowed(user):
-    return user.is_staff or user.groups.filter(name='admin').exists()
-
-
 def _preorders_response(request, *, base_url, place=None):
     """Спільна сторінка: усі передзамовлення або передзамовлення однієї організації."""
-    action = next((name for name in PREORDERS_BULK_ACTIONS if name in request.POST), None)
-    if action:
-        if not _preorders_bulk_allowed(request.user):
+    if 'print_choosed' in request.POST:
+        if not bulk_allowed(request.user):
             return HttpResponseForbidden("You don't have permission to perform this action")
-        selected = request.POST.getlist('xls_preorder_print_buttons')
-        if action == 'print_choosed':
-            return generate_list_of_xls_from_preorders_list(selected)
-        if action == 'print_choosed_and_status_updated':
-            return generate_list_of_xls_from_preorders_list(selected, True)
-        if action == 'mark_as_delivery_completed':
-            generate_list_of_xls_from_preorders_list(selected, False, True)
-        else:
-            generate_list_of_xls_from_preorders_list(selected, False, False, True)
-        return redirect(_preorders_list_url(base_url, request.POST))
+        return generate_list_of_xls_from_preorders_list(clean_ids(request.POST.getlist('xls_preorder_print_buttons')))
 
     data = request.POST or request.GET
-    is_client = request.user.groups.filter(name='client').exists()
     is_archive = data.get('archive_mode') == '1'
     all_preorders, _ = _preorders_analytics_base_queryset(request.user)
     orders = _preorders_list_queryset(request.user, is_archive=is_archive)
     if place:
         all_preorders = all_preorders.filter(place=place)
         orders = orders.filter(place=place)
-    elif not is_archive:
-        _auto_close_completed_preorders(orders, staff_scope=not is_client)
 
     preorder_filter = PreorderFilter(data, queryset=orders)
     context = {
@@ -1683,7 +1649,7 @@ def _preorders_response(request, *, base_url, place=None):
         'orders': _preorders_page(preorder_filter.qs, data, request.GET.get('page')),
         'preorderFilter': preorder_filter,
         'preorder_tabs': _preorders_tabs(all_preorders),
-        'preorders_bulk_allowed': _preorders_bulk_allowed(request.user),
+        'preorders_bulk_allowed': bulk_allowed(request.user),
         'selected_states': data.getlist('state_of_delivery'),
         'date_from': data.get('date_range_min', ''),
         'date_to': data.get('date_range_max', ''),
@@ -1770,7 +1736,7 @@ def updateOrderPinnedStatus(request, order_id):
 def update_order_status_core(order_id_or_obj, user):
     # Check if the first parameter is an Order object or an ID
     
-    preorder_from_supply = None
+    preorder_ids = set()
     if isinstance(order_id_or_obj, Order):
         order = order_id_or_obj
     else:
@@ -1784,6 +1750,7 @@ def update_order_status_core(order_id_or_obj, user):
             # поки чекали, замовлення могли відправити або об'єднати з іншим
             if not Order.objects.select_for_update().filter(pk=order.pk, isComplete=False).first():
                 raise ValueError('його вже відправлено, об\'єднано або видалено. Оновіть сторінку.')
+            order.refresh_from_db()   # інакше save() нижче затер би зміни, зроблені за цей час
             supps = order.supplyinorder_set.all()
             for el in supps:
                 countInOrder = el.count_in_order
@@ -1854,21 +1821,15 @@ def update_order_status_core(order_id_or_obj, user):
                         
                         genSupInPreorder.save()
                         
-                        if order.for_preorder is None and genSupInPreorder.supply_for_order is not None:
-                            if preorder_from_supply != genSupInPreorder.supply_for_order:
-                                preorder_from_supply = genSupInPreorder.supply_for_order
-                                preorder_from_supply.update_order_state_of_delivery_status()
+                        preorder_ids.add(genSupInPreorder.supply_for_order_id)
                 except SupplyInPreorder.DoesNotExist:
                     # If the preorder doesn't exist, just continue with the next item
                     continue
 
-            if order.for_preorder:
-                preorder = order.for_preorder
+            # стан — лише коли зараховано всі рядки; повністю поставлені тут же йдуть в архів
+            preorder_ids |= {order.for_preorder_id, *order.related_preorders.values_list('pk', flat=True)}
+            for preorder in PreOrder.objects.filter(pk__in=preorder_ids - {None}).order_by('pk'):
                 preorder.update_order_state_of_delivery_status()
-            if order.related_preorders:
-                print("upd order status for related preorders: ", order.related_preorders.all().count())
-                for preorder in order.related_preorders.all():
-                    preorder.update_order_state_of_delivery_status()
                     
             order.isComplete = True
             order.dateToSend = None
@@ -2797,34 +2758,18 @@ def render_to_csv(request, order_id):
 
 
 
-@login_required(login_url='login')
 @client_sees_only_own(Order, 'order_id')
-def orderDetail_add_comment(request):
-    order_id = request.POST.get("order_id")
-    comment = ""
-    if order_id:
-        try:
-            order = Order.objects.get(pk=order_id)
-            comment = order.comment or ""
-        except (Order.DoesNotExist, ValueError):
-            pass
-    return render(request, 'partials/common/comment_input_textfield_area.html', {'order_id': order_id, 'comment': comment})
-
-
-@login_required(login_url='login')
-@client_sees_only_own(Order, 'order_id')
-def orderDetail_save_comment(request):
-    order_id = request.POST.get("order_id")
-    comment_textfield = request.POST.get("comment_textfield")
-    if isinstance(comment_textfield, str):
-        comment_textfield = comment_textfield.replace("\r\n", "\n").replace("\r", "\n")
-    order = Order.objects.get(id=order_id)
-    order.comment = comment_textfield
-    order.save(update_fields=["comment"])
-
-    print("order_id = ", order_id)
-    print("comment_textfield = ", comment_textfield)
-    return render(request, 'partials/common/comment_textfield_area.html', {'order': order})
+def order_comment(request, order_id):
+    """Вікно коментаря: GET — форма, POST — збереження. Порожній текст прибирає коментар."""
+    order = get_object_or_404(Order.objects.select_related('place'), pk=order_id)
+    if request.method == 'POST':
+        comment = clean_comment(request.POST.get('comment'))
+        if len(comment) > ORDER_COMMENT_MAX:
+            return JsonResponse({'error': f'Коментар задовгий: {len(comment)} символів, а можна до {ORDER_COMMENT_MAX}.'}, status=400)
+        order.comment = comment or None
+        order.save(update_fields=['comment'])
+        return JsonResponse({'success': True})
+    return render(request, 'supplies/orders/order_comment_modal.html', {'order': order, 'comment_max': ORDER_COMMENT_MAX})
 
 
 @login_required(login_url='login')
@@ -2964,67 +2909,19 @@ def orderDetail(request, order_id, sup_id):
                   {'title': f'Замовлення № {order_id}', 'order': order, 'back_url': back_url, 'supply_groups': supply_groups,
                    'isOrders': True, 'highlighted_sup_id': sup_id})
 
-@login_required(login_url='login')
-@client_sees_only_own(Order, 'order_id')
-@transaction.atomic
-def order_add_to_preorder(request, order_id):
-    order = get_object_or_404(Order.objects.select_related('place'), pk=order_id)
-    # Get all general supplies from the order
-    order_general_supplies = order.supplyinorder_set.values_list('generalSupply', flat=True).distinct()
-    # Get preorders and annotate with hasSupsInOrder
-    preorders = order.place.preorder_set.filter(
-        Q(state_of_delivery='Awaiting') | 
-        Q(state_of_delivery='Partial') | 
-        Q(state_of_delivery='accepted_by_customer')
-    ).annotate(
-        hasSupsInOrder=Exists(
-            SupplyInPreorder.objects.filter(
-                supply_for_order=OuterRef('pk'),
-                generalSupply__in=order_general_supplies
-            )
-        )
-    )
-    if request.method == 'POST':
-        chosen_id = request.POST.get('selectedPreorder') or ''
-        preorder = preorders.filter(pk=chosen_id).first() if chosen_id.isdecimal() else None
-        if preorder is None:
-            return JsonResponse({'error': 'Виберіть передзамовлення зі списку.'}, status=400)
-        order.for_preorder = preorder
-        order.save(update_fields=['for_preorder'])
-        lines = {}
-        for line in preorder.supplyinpreorder_set.select_for_update():
-            lines.setdefault(line.generalSupply_id, []).append(line)
-        for supp in order.supplyinorder_set.filter(supply_in_preorder=None, generalSupply__isnull=False):
-            matching = lines.get(supp.generalSupply_id, [])
-            if len(matching) != 1:
-                continue  # товару в передзамовленні немає або він там двічі — звʼязувати нема з чим
-            line = matching[0]
-            supp.supply_in_preorder = line
-            supp.save(update_fields=['supply_in_preorder'])
-            if order.isComplete:
-                # відправлене вже враховане лише для рядків, звʼязаних раніше
-                line.count_in_order_current += supp.count_in_order
-                line.state_of_delivery = 'Complete' if line.count_in_order_current >= line.count_in_order else 'Partial'
-                line.save(update_fields=['count_in_order_current', 'state_of_delivery'])
-        if order.isComplete:
-            preorder.update_order_state_of_delivery_status()
-        return JsonResponse({'success': True})
-
-    return render(request, 'supplies/orders/order_add_to_preorder.html',
-                  {'order': order, 'preorders': preorders,
-                   'has_choice': any(preorder.pk == order.for_preorder_id for preorder in preorders)})
 
 @login_required(login_url='login')
 @client_sees_only_own(PreOrder, 'order_id')
 def preorderDetail(request, order_id, sup_id=None):
-    order = get_object_or_404(PreOrder.objects.select_related('place__city_ref', 'userCreated'), pk=order_id)
+    order = get_object_or_404(with_debt(PreOrder.objects.select_related('place__city_ref', 'userCreated')), pk=order_id)
     rows = _preorder_rows(order)
-    # Optimize the related orders query
-    all_related_orders = _orders_list_queryset(
-        Order.objects.filter(
-            Q(for_preorder=order) | Q(related_preorders=order)
-        ).distinct()
-    ).order_by('-id')
+    # Зв'язок є і в рядках: старі замовлення з кошика броні не записані в related_preorders.
+    all_related_orders = _orders_list_queryset(Order.objects.filter(
+        Q(for_preorder=order)
+        | Q(pk__in=Order.related_preorders.through.objects.filter(preorder=order).values('order'))
+        | Q(pk__in=SupplyInOrder.objects.filter(
+            supply_in_preorder__supply_for_order=order, supply_for_order__isnull=False).values('supply_for_order'))
+    )).order_by('-id')
     
     if order.isPreorder:
         title = f'Передзамовлення № {order_id}'
@@ -3035,6 +2932,7 @@ def preorderDetail(request, order_id, sup_id=None):
                   {'title': title, 'order': order, 'supplies': rows, 'isPreordersTab': True, 'all_related_orders': all_related_orders,
                    'page_back_url': _safe_back_url(request, '/preorders'), 'back_url': request.get_full_path(),
                    'can_edit': _can_edit_preorder_lines(request.user, order),
+                   'can_reopen': order.isClosed and order.has_debt and bulk_allowed(request.user),
                    'highlighted_sup_id': sup_id, **_preorder_totals(rows)})
 
 

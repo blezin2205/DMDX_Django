@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="{% static 'css/app-home.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/order-detail.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/record-head.css' %}?v=2" type="text/css">
 <link rel="stylesheet" href="{% static 'css/preorder-preview.css' %}" type="text/css">
 {% endblock %}
 {% block container_class %}container-fluid crm-page rh-page{% endblock %}
@@ -91,9 +91,20 @@
 </div>
 
 <script type="text/javascript">
-    function confirmConversion(orderId) {
-        if (confirm("Всі товари в цьому замовленні будуть перенесені в бронювання для цієї організації, а замовлення буде видалено та більше недоступно. \n\nПродовжити?")) {
-            window.location.href = "{% url 'convert_order_to_booked_order' 0 %}".replace('0', orderId);
+    async function convertToBooking(button) {
+        const waybills = button.dataset.waybills;
+        const text = 'Перенести замовлення в бронювання?\n\n'
+            + 'Товари перейдуть у бронювання цієї організації, а взяті з броні повернуться в неї. '
+            + 'Саме замовлення разом із коментарем буде видалено.'
+            + (waybills ? '\n\nНакладні Нової Пошти теж буде видалено, зокрема й у кабінеті НП: ' + waybills + '. Надруковане маркування стане недійсним.' : '');
+        if (!confirm(text)) return;
+        button.disabled = true;   // другий клік не надсилає запит удруге
+        try {
+            await readResponse(fetch(button.dataset.url, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } }));
+            location.href = button.dataset.back;
+        } catch (error) {
+            button.disabled = false;
+            alert(error.message);
         }
     }
 
@@ -246,6 +257,10 @@
 
             var groupRow = nestedTbody.closest('tr.order-detail-group-row');
             if (groupRow) groupRow.remove();
+        });
+
+        $('[data-order-comment]').on('click', function() {
+            openFormModal(this.dataset.orderComment, () => window.location.reload());
         });
 
         $('.add-to-preorder-btn').on('click', function(e) {

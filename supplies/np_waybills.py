@@ -25,6 +25,11 @@ _NOTHING_TO_DELETE_CODES = ('2', '3', '102', '103')
 MARKING_POSITIONS = (1, 2, 3, 4, 5, 6)
 
 
+def has_waybill(order):
+    """Чи є накладна, що ще існує в НП."""
+    return any(not waybill.is_gone for waybill in order.waybills())
+
+
 def tracking_query(document):
     """Елемент запиту getStatusDocuments для накладної."""
     user = document.userCreated

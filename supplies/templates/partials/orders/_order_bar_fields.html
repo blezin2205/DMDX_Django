@@ -10,10 +10,6 @@
     </select>
 </div>
 {% endif %}
-<div class="go-field go-date">
-    <label for="id_dateToSend">Відправити</label>
-    <input type="date" name="dateToSend" id="id_dateToSend" value="{{ posted.dateToSend }}" min="{% now 'Y-m-d' %}">
-    <button type="button" class="go-day" data-day="0" aria-pressed="false">Сьогодні</button>
-    {% if tomorrow %}<button type="button" class="go-day" data-day="1" aria-pressed="false">Завтра</button>{% endif %}
-</div>
-<input type="text" class="go-comment" name="comment" maxlength="{{ comment_max }}" value="{{ posted.comment }}" placeholder="Коментар" aria-label="Коментар">
+{% include 'partials/orders/_order_date_field.html' %}
+<textarea class="go-comment" name="comment" rows="1" maxlength="{{ comment_max }}" placeholder="Коментар" aria-label="Коментар">
+{{ posted.comment }}</textarea>

@@ -24,7 +24,31 @@
         const hint = byId('cart-hint');
         if (hint) hint.hidden = !needPlace;
         form.querySelectorAll('.go-actions [type="submit"]').forEach((button) => { button.disabled = !items || needPlace; });
+        syncLinks();
     }
+
+    /* ---- прив'язати можна лише до передзамовлення, де є товар, який зараз береться з кошика ---- */
+    function syncLinks() {
+        const box = byId('cart-link-preorder');
+        if (!box) return;
+        const taken = new Set(rows().filter((row) => Number(field(row).value) > 0).map((row) => row.dataset.good));
+        let any = false;
+        box.querySelectorAll('[data-goods]').forEach((option) => {
+            const common = option.dataset.goods.split(' ').filter((good) => good && taken.has(good)).length;
+            const radio = option.querySelector('input');
+            const chip = option.querySelector('[data-common]');
+            any = any || common > 0;
+            option.classList.toggle('is-off', !common);
+            radio.disabled = !common;
+            if (!common && radio.checked) box.querySelector('input[value=""]').checked = true;
+            chip.textContent = common ? 'Спільних товарів: ' + common : 'Немає що зарахувати';
+            chip.classList.toggle('oc-chip--green', common > 0);
+            chip.classList.toggle('oc-chip--ghost', !common);
+        });
+        box.querySelector('[data-link-some]').hidden = !any;
+        box.querySelector('[data-link-none]').hidden = any;
+    }
+    document.body.addEventListener('htmx:afterSettle', (event) => { if (event.target.id === 'cart-target') syncLinks(); });
 
     /* ---- збереження: кількість лишається в кошику, навіть якщо піти зі сторінки ---- */
     const send = (row, body) => fetch(row.dataset.lineUrl, {
@@ -98,21 +122,49 @@
     form.addEventListener('submit', () => { pending.forEach((timer) => clearTimeout(timer)); pending.clear(); });
     window.addEventListener('pagehide', () => Array.from(pending.keys()).forEach(save));
 
-    /* ---- місто звужує список організацій ---- */
-    if (city) {
-        const groups = Array.from(place.querySelectorAll('optgroup'));
-        const showCity = () => {
+    /* ---- місто й пошук за назвою звужують список організацій ---- */
+    if (place) {
+        const search = byId('cart-place-search');
+        const empty = place.options[0];
+        const emptyText = empty.textContent;
+        // апостроф і лапки в назвах набирають по-різному
+        const plain = (text) => text.toLocaleLowerCase('uk').replace(/['’‘ʼ`´"“”„«»]/g, '').replace(/\s+/g, ' ').trim();
+        const groups = Array.from(place.querySelectorAll('optgroup')).map((group) => ({
+            group, options: Array.from(group.children).map((option) => ({ option, key: plain(option.textContent) })),
+        }));
+        const shown = () => place.querySelectorAll('optgroup option');
+        const narrow = () => {
             const chosen = place.value;
-            groups.forEach((group) => group.remove());
-            groups.filter((group) => !city.value || group.dataset.city === city.value).forEach((group) => place.append(group));
+            const words = plain(search.value).split(' ').filter(Boolean);
+            groups.forEach(({ group, options }) => {
+                group.remove();
+                if (city && city.value && group.dataset.city !== city.value) return;
+                const found = options.filter(({ key }) => words.every((word) => key.includes(word)));
+                group.replaceChildren(...found.map(({ option }) => option));
+                if (found.length) place.append(group);
+            });
             place.value = chosen;
             if (place.value !== chosen) place.value = '';
-            return place.value !== chosen;
+            const count = shown().length;
+            empty.textContent = !words.length ? emptyText : count ? 'Знайдено: ' + count + ', виберіть' : 'Нічого не знайдено';
+            if (place.value !== chosen) place.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        city.addEventListener('change', () => {
-            if (showCity()) place.dispatchEvent(new Event('change', { bubbles: true }));
+        if (city) city.addEventListener('change', narrow);
+        search.addEventListener('input', narrow);
+        // Enter вибирає єдину знайдену організацію, інакше переводить до списку
+        search.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            event.stopPropagation();
+            const found = shown();
+            if (search.value.trim() && found.length === 1 && place.value !== found[0].value) {
+                place.value = found[0].value;
+                place.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (found.length) place.focus();
         });
-        showCity();
+        window.addEventListener('pageshow', narrow);
+        narrow();
     }
 
     /* ---- перегляд передзамовлення зі списку ---- */

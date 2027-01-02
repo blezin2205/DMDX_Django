@@ -4,7 +4,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/crm-page.css' %}" type="text/css">
 <link rel="stylesheet" href="{% static 'css/record-head.css' %}" type="text/css">
-<link rel="stylesheet" href="{% static 'css/generate-order.css' %}" type="text/css">
+<link rel="stylesheet" href="{% static 'css/generate-order.css' %}?v=2" type="text/css">
 {% endblock %}
 {% block container_class %}container-fluid crm-page go-page{% endblock %}
 {% block page_title %}{% endblock %}
@@ -138,4 +138,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/order-bar.js' %}"></script><script src="{% static 'js/generate-order.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/order-bar.js' %}?v=2"></script><script src="{% static 'js/generate-order.js' %}"></script>{% endblock %}

@@ -549,13 +549,39 @@ class PreOrder(models.Model):
         )
 
     def update_order_state_of_delivery_status(self):
-        """Updates the state_of_delivery based on the status of supplies in the preorder"""
-        sups_in_preorder = self.supplyinpreorder_set.all()
-        if all(sp.state_of_delivery == 'Complete' for sp in sups_in_preorder):
-            self.state_of_delivery = 'Complete'
-        elif any(sp.state_of_delivery in ['Partial', 'Awaiting'] for sp in sups_in_preorder):
+        """Стан передзамовлення за станом його рядків. Поки нічого не поставлено, стан до поставки не змінюється.
+
+        Повністю поставлене одразу йде в архів; якщо після правки кількості знову є що поставити — повертається.
+        """
+        with transaction.atomic():
+            # дві відправки одночасно: друга чекає й бачить рядки, які зарахувала перша
+            locked = PreOrder.objects.select_for_update().filter(pk=self.pk).first()
+            if locked is None:
+                return
+            before = locked.state_of_delivery
+            self.state_of_delivery, self.isClosed = before, locked.isClosed
+            states = list(self.supplyinpreorder_set.values_list('state_of_delivery', flat=True))
+            if not states:
+                return
+            if all(state == 'Complete' for state in states):
+                self.archive('Complete')
+                return
+            if before == 'Complete_Handle':
+                return   # закрите вручну лишається закритим
+            not_started = before in ('awaiting_from_customer', 'accepted_by_customer', 'Awaiting')
+            if not_started and all(state == 'Awaiting' for state in states):
+                return
             self.state_of_delivery = 'Partial'
-        self.save(update_fields=['state_of_delivery'])
+            if before == 'Complete':
+                self.isClosed = False
+            self.save(update_fields=['state_of_delivery', 'isClosed'])
+
+    def archive(self, state):
+        """Поставлене (саме чи закрите вручну) передзамовлення переходить в архів."""
+        self.state_of_delivery = state
+        self.isClosed = self.isComplete = True
+        self.isPinned = False
+        self.save(update_fields=['state_of_delivery', 'isClosed', 'isComplete', 'isPinned'])
 
     class Meta:
         verbose_name = 'Передзамовлення'

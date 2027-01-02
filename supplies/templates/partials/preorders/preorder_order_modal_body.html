@@ -1,0 +1,29 @@
+{% comment %}Вікно перед «Excel і Замовлено у виробника». Виконує preorders-bulk.js.{% endcomment %}
+<div class="modal-header">
+    <h5 class="modal-title" id="preorderBulkModalLabel">Excel і «Замовлено у виробника»</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити вікно"></button>
+</div>
+<div class="modal-body">
+    {% if rows %}
+    <p class="ob-note">У файл потраплять усі вибрані передзамовлення: {{ rows|length }}. Статус «Замовлено у виробника» отримають лише підтверджені замовником: <b>{{ change_count }}</b>.</p>
+    {% if forming_count %}<div class="np-existing ob-note"><b>Ще формує замовник: {{ forming_count }}.</b> Вони будуть у файлі, але статус не зміниться, а склад ще може помінятися.</div>{% endif %}
+    <div class="md-scroll">
+        <table class="md-table od-table">
+            <thead><tr><th>Передзамовлення</th><th>Зараз</th><th>Після</th></tr></thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <td><b>{% if not row.isPreorder %}Договір {% endif %}№{{ row.id }}</b><small>{{ row.place.name }}{% if row.place.city_ref.name %}, {{ row.place.city_ref.name }}{% endif %}</small></td>
+                    <td>{{ row.get_state_of_delivery_display }}</td>
+                    <td class="od-result">{% if row.state_of_delivery == 'accepted_by_customer' %}<b>Замовлено у виробника</b>{% else %}<span class="md-note">Без змін</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="md-empty">Цих передзамовлень уже немає або їх закрили. Оновіть сторінку.</p>{% endif %}
+</div>
+<div class="modal-footer">
+    <button type="button" class="crm-btn" data-bs-dismiss="modal">{% if rows %}Скасувати{% else %}Закрити вікно{% endif %}</button>
+    {% if rows %}<button type="button" class="crm-btn go-primary" data-order-confirm="{% url 'preorder_order_excel' %}" data-ids="{% for row in rows %}{{ row.id }}{% if not forloop.last %},{% endif %}{% endfor %}"><i class="bi bi-file-earmark-excel"></i>{% if change_count %}Завантажити й змінити статус: {{ change_count }}{% else %}Завантажити Excel{% endif %}</button>{% endif %}
+</div>

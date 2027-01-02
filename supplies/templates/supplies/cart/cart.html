@@ -18,7 +18,7 @@
 </thead>
 <tbody>
 {% for row in rows %}{% with supply=row.supply general=row.supply.general_supply %}
-    <tr data-line-url="{% url 'cart_line' 'order' row.item.id %}">
+    <tr data-line-url="{% url 'cart_line' 'order' row.item.id %}" data-good="{{ supply.general_supply_id|default_if_none:'' }}">
         <th scope="row" class="text-start col-name"><span class="home-name">{% if supply %}{{ general.name }}{% else %}<span class="ct-gone">Партію видалено зі складу</span>{% endif %}</span></th>
         <td class="truncate-cell col-pack ct-extra" title="{{ general.package_and_tests|default_if_none:'' }}">{{ general.package_and_tests|default_if_none:"" }}</td>
         <td class="truncate-cell col-category ct-extra">{{ general.category.name|default_if_none:"" }}</td>
@@ -33,19 +33,18 @@
 </tbody>
 {% endblock %}
 
-{% block cart_details %}
-<section class="crm-card ct-details" aria-label="Для кого">
-    <div class="ct-line">
-        {% include 'partials/cart/_place_select.html' with target_kind='order' %}
-        <label class="ct-check"><input class="form-check-input" type="checkbox" name="isPinned"{% if 'isPinned' in posted %} checked{% endif %}><i class="bi bi-pin-angle" aria-hidden="true"></i>Закріпити</label>
-    </div>
-    <div id="cart-target">{% include 'partials/cart/_target_order.html' %}</div>
-</section>
+{% block cart_place %}
+<div class="ct-line">{% include 'partials/cart/_place_select.html' with target_kind='order' %}</div>
+<div id="cart-target">{% include 'partials/cart/_target_order.html' %}</div>
 {% endblock %}
 
-{% block cart_fields %}{% include 'partials/orders/_order_bar_fields.html' with tomorrow=True uncompleted_orders=None %}{% endblock %}
+{% block cart_extra %}
+{% include 'partials/orders/_order_date_field.html' with tomorrow=True %}
+<label class="ct-check"><input class="form-check-input" type="checkbox" name="isPinned"{% if 'isPinned' in posted %} checked{% endif %}><i class="bi bi-pin-angle" aria-hidden="true"></i>Закріпити</label>
+{% endblock %}
+
 {% block cart_buttons %}
-<button class="crm-btn" type="submit" name="save_as_booked_order" title="Зарезервувати вміст кошика для організації"><i class="bi bi-bookmark-plus"></i>Забронювати</button>
+<button class="crm-btn" type="submit" name="save_as_booked_order" title="Зарезервувати вміст кошика для організації. Якщо вибрано передзамовлення, спільні товари бронюються саме для нього"><i class="bi bi-bookmark-plus"></i>Забронювати</button>
 {{ block.super }}
 {% endblock %}
 {% block cart_modal %}{% include 'partials/cart/_preorder_info_modal.html' %}{% endblock %}

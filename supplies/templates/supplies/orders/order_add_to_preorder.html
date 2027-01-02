@@ -1,12 +1,13 @@
-<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">Додати до передзамовлення</h5><p>Замовлення №{{ order.id }}, {{ order.place.name }}</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
+<div class="modal-header"><div><h5 class="modal-title" id="addNewLotModalLabel">Додати до передзамовлення</h5><p>Замовлення №{{ order.id }}{% if order.place %}, {{ order.place.name }}{% endif %}</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button></div>
 <div class="modal-body">
-    {% if preorders %}
-    <p class="md-note mb-2">Звʼяжуться лише товари, які є і в замовленні, і у вибраному передзамовленні.</p>
+    {% if obstacle %}<p class="md-empty">{{ obstacle }}</p>
+    {% elif preorders %}
+    <p class="md-note mb-2">{% if not has_common %}Жодне незавершене передзамовлення не чекає товарів із цього замовлення, тож прив'язувати нема з чим.{% else %}Зв'яжуться лише товари, які є і в замовленні, і у вибраному передзамовленні, і які ще треба поставити. {% if order.isComplete %}Замовлення вже відправлено, тому вони одразу зарахуються як поставлені.{% else %}Як поставлені вони зарахуються після відправки замовлення.{% endif %}{% endif %}</p>
     <div class="md-choices" role="radiogroup" aria-label="Передзамовлення">{% for preorder in preorders %}
-        <label class="md-choice"><input type="radio" name="selectedPreorder" value="{{ preorder.id }}"{% if preorder.id == order.for_preorder_id %} checked{% endif %}>
-            <span><b>{% if preorder.isPreorder %}Передзамовлення{% else %}Договір{% endif %} №{{ preorder.id }}</b>{% if preorder.hasSupsInOrder %}<span class="oc-chip oc-chip--green">Є спільні товари</span>{% endif %}{% if preorder.comment %}<small title="{{ preorder.comment }}">{{ preorder.comment }}</small>{% endif %}</span>
+        <label class="md-choice{% if not preorder.common_count %} is-off{% endif %}"><input type="radio" name="selectedPreorder" value="{{ preorder.id }}"{% if not preorder.common_count %} disabled{% endif %}>
+            <span><b>{% if preorder.isPreorder %}Передзамовлення{% else %}Договір{% endif %} №{{ preorder.id }}</b>{% if preorder.common_count %}<span class="oc-chip oc-chip--green">Спільних товарів: {{ preorder.common_count }}</span>{% else %}<span class="oc-chip oc-chip--ghost">Немає що зарахувати</span>{% endif %}{% if preorder.comment %}<small title="{{ preorder.comment }}">{{ preorder.comment }}</small>{% endif %}</span>
             <button type="button" class="crm-btn preorder-detail-btn" data-preorder-id="{{ preorder.id }}">Склад</button></label>
     {% endfor %}</div>
     {% else %}<p class="md-empty">Незавершених передзамовлень немає</p>{% endif %}
 </div>
-<div class="modal-footer"><button id="addToPreorderSubmit" class="crm-btn go-primary" type="submit" name="save"{% if not has_choice %} disabled{% endif %}><i class="bi bi-link-45deg"></i>Додати</button><button type="button" class="crm-btn" data-bs-dismiss="modal">Скасувати</button></div>
+<div class="modal-footer">{% if has_common %}<button id="addToPreorderSubmit" class="crm-btn go-primary" type="submit" name="save" disabled><i class="bi bi-link-45deg"></i>Додати</button>{% endif %}<button type="button" class="crm-btn" data-bs-dismiss="modal">{% if has_common %}Скасувати{% else %}Закрити{% endif %}</button></div>

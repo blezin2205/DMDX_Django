@@ -285,20 +285,16 @@
     </div>
 
     {% if preorders_bulk_allowed %}
-    <div class="crm-bulk" id="preorders-bulk" hidden>
+    <div class="crm-bulk crm-bulk--flow" id="preorders-bulk" hidden>
         <div class="crm-bulk-group">
-            <button type="button" class="crm-btn crm-btn--quiet" id="preorders-select-all"><i class="bi bi-check2-square"></i>Виділити всі</button>
-            <div class="crm-bulk-buttons" id="preorders-bulk-buttons" hidden>
-                <button class="crm-btn" type="submit" name="print_choosed" title="Експорт в Excel"><i class="bi bi-file-earmark-excel"></i>Excel</button>
-                <button class="crm-btn" type="submit" name="print_choosed_and_status_updated" title="Експорт в Excel. Підтверджені передзамовлення отримають статус «Замовлено у виробника»"><i class="bi bi-truck"></i>Excel і «Замовлено у виробника»</button>
-                <span class="crm-bulk-sep" aria-hidden="true"></span>
-                <button class="crm-btn" type="submit" name="mark_as_delivery_completed" title="Позначити «Повністю поставлено»" data-confirm="Позначити вибрані передзамовлення як «Повністю поставлено»?"><i class="bi bi-check-circle"></i>Поставлено</button>
-                <button class="crm-btn" type="submit" name="set_is_closed" title="Перенести в архів" data-confirm="Перенести вибрані передзамовлення в архів?"><i class="bi bi-archive"></i>В архів</button>
-            </div>
+            <button type="button" class="crm-btn" id="preorders-select-all" title="Виділити всі" aria-label="Виділити всі"><i class="bi bi-check2-square"></i><span class="crm-bulk-label">Виділити всі</span></button>
+            <button type="button" class="crm-btn" id="preorders-clear" title="Зняти вибір" aria-label="Зняти вибір" hidden><i class="bi bi-x-lg"></i><span class="crm-btn-count" id="preorders-selection-count" title="Вибрано передзамовлень" aria-live="polite"></span></button>
         </div>
-        <div class="crm-bulk-end" id="preorders-selection" hidden>
-            <span aria-live="polite" id="preorders-selection-count"></span>
-            <button type="button" class="crm-btn crm-btn--quiet" id="preorders-clear">Зняти вибір</button>
+        <div class="crm-bulk-buttons" id="preorders-bulk-buttons">
+            <button class="crm-btn" type="submit" name="print_choosed" title="Експорт в Excel"><i class="bi bi-file-earmark-excel"></i>Excel</button>
+            <button class="crm-btn" type="button" data-preorder-bulk="order" title="Експорт в Excel. Підтверджені передзамовлення отримають статус «Замовлено у виробника»"><i class="bi bi-truck"></i>Excel і «Замовлено у виробника»</button>
+            <span class="crm-bulk-sep" aria-hidden="true"></span>
+            <button class="crm-btn" type="button" data-preorder-bulk="close" title="Закрити вручну: зняти бронь і перенести в архів"><i class="bi bi-archive"></i>Закрити</button>
         </div>
     </div>
     {% endif %}
@@ -317,9 +313,11 @@
         {% include 'partials/preorders/preorders_panel.html' %}
     </div>
 </form>
+{% if preorders_bulk_allowed %}{% include 'partials/preorders/preorder_bulk_modal.html' %}{% endif %}
 {% endblock %}
 {% block extra_js %}
 <script src="{% static 'js/preorders-list.js' %}"></script>
+{% if preorders_bulk_allowed %}<script src="{% static 'js/preorders-bulk.js' %}"></script>{% endif %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 <script src="{% static 'js/preorders-analytics-lazy.js' %}"></script>
 {% endblock %}

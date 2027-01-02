@@ -4,7 +4,7 @@ from . import apiViews
 from .excel_sheets import excel_views
 from .NPModels import *
 from .booked_flow import booked_view
-from . import order_delete
+from . import order_delete, order_send, order_to_preorder, preorder_bulk
 from .utils import csrf_token_view
 
 urlpatterns = [
@@ -72,7 +72,8 @@ urlpatterns = [
     path('allDevices/', views.devicesList, name='allDevices'),
     path('allDevices/full_image_view_for_device_image/<int:device_id>', views.full_image_view_for_device_image, name='full_image_view_for_device_image'),
     path('allDevices/export-to-xls', excel_views.devices_render_to_xls, name='devices_render_to_xls'),
-    path('allDevices/export-to-xls-en', excel_views.devices_render_to_xls_en, name='devices_render_to_xls_en'),
+    # вимкнено разом із devices_render_to_xls_en
+    # path('allDevices/export-to-xls-en', excel_views.devices_render_to_xls_en, name='devices_render_to_xls_en'),
 
 
 
@@ -152,6 +153,8 @@ urlpatterns = [
     path('serviceNotes/update/<int:note_id>', views.updateNote, name='updateNote'),
 
     path('order-detail-general-supply/<int:order_id>/<int:supp_id>', views.order_detail_general_supply_info, name='orderDetailGeneralSupplyInfo'),
+    path('orders/send-modal', order_send.order_send_modal, name='order_send_modal'),
+    path('orders/<int:order_id>/send', order_send.order_send, name='order_send'),
     path('orders/delete-modal', order_delete.order_delete_modal, name='order_delete_modal'),
     path('orders/<int:order_id>/delete', order_delete.order_delete, name='order_delete'),
     path('orders/<int:order_id>/waybills/delete', order_delete.order_waybills_delete, name='order_waybills_delete'),
@@ -160,6 +163,11 @@ urlpatterns = [
     path('orders/<int:order_id>/<int:sup_id>', views.orderDetail, name='orderDetail'),
     # path('orders/<int:order_id>/<int:sup_id>', views.orderDetail_with_highlighted, name='orderDetail_with_highlighted'),
 
+    path('preorders/close-modal', preorder_bulk.preorder_close_modal, name='preorder_close_modal'),
+    path('preorders/<int:order_id>/close', preorder_bulk.preorder_close, name='preorder_close'),
+    path('preorders/order-modal', preorder_bulk.preorder_order_modal, name='preorder_order_modal'),
+    path('preorders/order-excel', preorder_bulk.preorder_order_excel, name='preorder_order_excel'),
+    path('preorders/<int:order_id>/reopen', preorder_bulk.preorder_reopen, name='preorder_reopen'),
     path('preorders/<int:order_id>/', views.preorderDetail, name='preorderDetail'),
     path('preorders/<int:order_id>/status-oob/', views.preorder_detail_status_oob, name='preorder_detail_status_oob'),
     path('preorders/<int:order_id>/<int:sup_id>/', views.preorderDetail, name='preorderDetail'),
@@ -168,13 +176,12 @@ urlpatterns = [
 
     path('order-detail-pdf/<int:order_id>', views.orderDetail_pdf, name='orderDetailPdf'),
     path('order-detail-csv/<int:order_id>', excel_views.render_to_xls, name='orderDetailCsv'),
-    path('order_add_to_preorder/<int:order_id>', views.order_add_to_preorder, name='order_add_to_preorder'),
+    path('order_add_to_preorder/<int:order_id>', order_to_preorder.order_add_to_preorder, name='order_add_to_preorder'),
     path('preorder-detail-csv/<int:order_id>', excel_views.preorder_render_to_xls, name='preorderDetailCsv'),
      path('preorder-detail-all-items-csv/<int:order_id>', excel_views.preorder_render_to_xls_all_items, name='preorderDetailCsvAll'),
     path('convert_order_to_booked_order/<int:order_id>', booked_view.convert_order_to_booked_order, name='convert_order_to_booked_order'),
 
-    path('orderDetail_add_comment', views.orderDetail_add_comment, name='orderDetail_add_comment'),
-    path('orderDetail_save_comment', views.orderDetail_save_comment, name='orderDetail_save_comment'),
+    path('orders/<int:order_id>/comment', views.order_comment, name='order_comment'),
 
 
     path('api/supplies', apiViews.SuppliesApiView.as_view()),

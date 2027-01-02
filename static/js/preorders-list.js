@@ -81,7 +81,7 @@ function toggle_preorder_pinned_status(preorderId, isPinned) {
         });
     });
 
-    /* ---- вибір і масові дії ---- */
+    /* ---- вибір для масових дій (самі дії — preorders-bulk.js) ---- */
     const bulk = document.getElementById('preorders-bulk');
 
     function boxes() { return Array.from(form.querySelectorAll('.preorder-selection-checkbox')); }
@@ -92,9 +92,8 @@ function toggle_preorder_pinned_status(preorderId, isPinned) {
         const count = all.filter(function (box) { return box.checked; }).length;
         bulk.hidden = all.length === 0;
         bulk.classList.toggle('has-selection', count > 0);
-        document.getElementById('preorders-bulk-buttons').hidden = count === 0;
-        document.getElementById('preorders-selection').hidden = count === 0;
-        document.getElementById('preorders-selection-count').textContent = 'Вибрано: ' + count;
+        document.getElementById('preorders-clear').hidden = count === 0;
+        document.getElementById('preorders-selection-count').textContent = count;
         document.getElementById('preorders-select-all').disabled = count === all.length;
     }
 
@@ -117,15 +116,6 @@ function toggle_preorder_pinned_status(preorderId, isPinned) {
         if (!button || !button.name) {
             event.preventDefault();
             refresh();
-            return;
-        }
-        if (button.dataset.confirm && !confirm(button.dataset.confirm)) {
-            event.preventDefault();
-            return;
-        }
-        if (button.name === 'print_choosed_and_status_updated') {
-            // відповідь — файл, сторінка лишається: показуємо нові статуси
-            setTimeout(refresh, 2000);
         }
     });
 

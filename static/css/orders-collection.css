@@ -495,7 +495,10 @@
 .oc-orders .oc-tile-link .oc-badges { margin-top: 5px; }
 .oc-orders .oc-tile .oc-note { margin-top: 5px; border-top: 0; padding-top: 0; }
 
+/* коментар у списку: до двох рядків, далі «…»; повний текст — у підказці й у замовленні */
 .oc-orders .oc-note > span {
+    flex: 1;
+    min-width: 0;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -528,11 +531,14 @@
 .oc-row-main:hover .oc-row-org { text-decoration: underline; }
 
 .oc-row-comment {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
     font-size: .75rem;
     color: var(--oc-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
 }
 
 .oc-row--order .oc-row-actions { justify-content: flex-end; }
@@ -567,6 +573,7 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    white-space: pre-line;
     overflow-wrap: anywhere;
 }
 

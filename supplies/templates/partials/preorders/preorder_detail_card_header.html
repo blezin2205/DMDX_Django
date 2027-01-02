@@ -15,6 +15,7 @@
             </div>
         </div>
         <div class="crm-head-actions">
+            {% if can_reopen %}<button type="button" class="crm-btn" {% include 'partials/preorders/_preorder_reopen.html' %}><i class="bi bi-arrow-counterclockwise"></i>Повернути в роботу</button>{% endif %}
             <a href="{% url 'preorderDetailCsv' order.id %}" class="crm-btn" title="Excel: лише те, що ще треба поставити"><i class="bi bi-file-earmark-excel"></i>До поставки</a>
             <a href="{% url 'preorderDetailCsvAll' order.id %}" class="crm-btn" title="Excel: увесь список"><i class="bi bi-file-earmark-spreadsheet"></i>Весь список</a>
         </div>

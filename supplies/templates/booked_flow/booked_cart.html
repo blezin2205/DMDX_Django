@@ -35,3 +35,10 @@
 {% endwith %}{% endfor %}
 </tbody>
 {% endblock %}
+
+{% block cart_place %}
+<p class="ct-org"><b>{{ place.name }}</b>{% if place.city_ref.name %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p>
+<div id="cart-target">{% include 'partials/cart/_target_order.html' with preorders=None %}</div>
+{% endblock %}
+
+{% block cart_extra %}{% include 'partials/orders/_order_date_field.html' with tomorrow=True %}{% endblock %}

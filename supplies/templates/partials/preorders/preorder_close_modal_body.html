@@ -1,0 +1,43 @@
+{% comment %}Пояснення перед закриттям вибраних передзамовлень. Закриває preorders-bulk.js.{% endcomment %}
+<div class="modal-header">
+    <h5 class="modal-title" id="preorderBulkModalLabel">Закрити вибрані передзамовлення?</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити вікно"></button>
+</div>
+<div class="modal-body">
+    {% if rows %}
+    <div class="od-warning">
+        <b>Що станеться</b>
+        <ul>
+            <li>Передзамовлення перейдуть в архів як повністю поставлені, закриті вручну.</li>
+            {% if booked_total %}<li><b>Бронь буде знято: {{ booked_total }} шт.</b> Цей товар більше не буде закріплений ні за передзамовленням, ні за організацією. Він стане вільним на складі, і його зможуть узяти для інших. З кошика броні він теж зникне.</li>{% endif %}
+            {% if has_orders %}<li>Невідправлені замовлення залишаться разом із товаром, який у них уже є. Коли їх відправлять, товар зарахується в передзамовлення.</li>{% endif %}
+            {% if debt_count %}<li>Передзамовлення, у яких ще є що поставити, можна буде повернути з архіву кнопкою «Повернути в роботу».{% if booked_total %} Знята бронь при цьому не відновиться.{% endif %}</li>{% endif %}
+        </ul>
+    </div>
+    {% if forming_count %}<div class="np-existing ob-note"><b>Ще формує замовник: {{ forming_count }}.</b> Після закриття замовник не зможе їх змінити чи підтвердити.</div>{% endif %}
+    <div class="md-scroll">
+        <table class="md-table od-table">
+            <thead><tr><th>Передзамовлення</th><th>На що звернути увагу</th><th>Результат</th></tr></thead>
+            <tbody>
+                {% for row in rows %}
+                <tr data-close-url="{% url 'preorder_close' row.preorder.id %}">
+                    <td><b>{% if not row.preorder.isPreorder %}Договір {% endif %}№{{ row.preorder.id }}</b><small>{{ row.preorder.place.name }}{% if row.preorder.place.city_ref.name %}, {{ row.preorder.place.city_ref.name }}{% endif %}</small></td>
+                    <td>
+                        {% if row.forming %}<div>Ще формує замовник</div>{% endif %}
+                        {% if row.debt %}<div>Не поставлено: {{ row.debt }} шт.</div>{% endif %}
+                        {% if row.booked %}<div><b>Зніметься бронь: {{ row.booked }} шт.</b></div>{% endif %}
+                        {% if row.orders %}<div>Не відправлено: {% for order in row.orders %}№{{ order }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                        {% if not row.forming and not row.debt and not row.booked and not row.orders %}<span class="md-note">Усе поставлено</span>{% endif %}
+                    </td>
+                    <td class="od-result" aria-live="polite">Буде закрито</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="md-empty">Цих передзамовлень уже немає або їх закрили. Оновіть сторінку.</p>{% endif %}
+</div>
+<div class="modal-footer">
+    <button type="button" class="crm-btn" data-bs-dismiss="modal">{% if rows %}Скасувати{% else %}Закрити вікно{% endif %}</button>
+    {% if rows %}<button type="button" class="crm-btn go-primary" data-close-confirm><i class="bi bi-archive"></i>{% if booked_total %}Закрити й зняти бронь: {{ rows|length }}{% else %}Закрити: {{ rows|length }}{% endif %}</button>{% endif %}
+</div>

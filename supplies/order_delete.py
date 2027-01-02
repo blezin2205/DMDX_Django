@@ -18,7 +18,7 @@ from .np_address import NP_UNAVAILABLE
 from .np_waybills import delete_order_waybills, delete_waybill
 
 
-def _staff_only(view_func):
+def staff_only(view_func):
     """Ті самі права, що й у кнопки видалення: лише адміністратори."""
     @team_only
     @wraps(view_func)
@@ -61,7 +61,7 @@ def _answer(error):
     return JsonResponse({'error': error}, status=503 if NP_UNAVAILABLE in error else 409)
 
 
-@_staff_only
+@staff_only
 @require_GET
 def order_delete_modal(request):
     """Вікно з попередженням: ?what=orders|waybills&ids=1,2,3"""
@@ -90,7 +90,7 @@ def order_delete_modal(request):
     })
 
 
-@_staff_only
+@staff_only
 @require_POST
 def order_delete(request, order_id):
     order = Order.objects.filter(pk=order_id).first()
@@ -101,7 +101,7 @@ def order_delete(request, order_id):
     return _answer(delete_order(order))
 
 
-@_staff_only
+@staff_only
 @require_POST
 def order_waybills_delete(request, order_id):
     """Видалити накладні замовлення, які ще можна видалити. Прийняті НП лишаються."""

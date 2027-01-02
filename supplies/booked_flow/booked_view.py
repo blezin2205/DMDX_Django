@@ -1,6 +1,6 @@
 
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponseRedirect, HttpResponse
+from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.core.exceptions import PermissionDenied
@@ -9,11 +9,11 @@ from django.contrib import messages
 from django.db.models.functions import Greatest
 from django.views.decorators.http import require_http_methods, require_POST
 from django_htmx.http import trigger_client_event
-from xlsxwriter.workbook import Workbook
 from ..analytics import build_booked_supplies_analytics
 from ..models import *
-from ..access import client_sees_only_own, visible_to
-from ..np_waybills import delete_order_waybills
+from ..access import client_sees_only_own, team_only, visible_to
+from .release import drop_empty_booked_carts, release_booking
+from ..order_to_booking import convert_to_booking
 from ..generate_order import ORDER_COMMENT_MAX, GenerateOrderError, booked_cart_rows, create_order_from_booked_cart
 from ..serializers import *
 from ..filters import *
@@ -21,6 +21,9 @@ from ..forms import *
 from ..tasks import *
 from ..views import *
 from ..views import _cart_back_url, _safe_back_url
+from ..excel_sheets.report import (
+    CATEGORY, COUNT, EXPIRES, LOT, NAME, PACKAGE, REF, SMN, Report, product_cells, totals_line,
+)
 from ..topbar_cart_counts import topbar_cart_count_context
 from urllib.parse import urlencode, urlparse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -64,29 +67,6 @@ def _booked_row_response(request, booked):
     return response
 
 
-def _release_booking(booked):
-    """Знімає бронь і повертає товар у вільний залишок.
-
-    Те, що вже лежить у замовленні (countOnHold), лишається заброньованим: інакше ці штуки
-    стали б вільними на складі, хоча замовлення на них ще чекає.
-    """
-    in_orders = booked.countOnHold or 0
-    released = (booked.count_in_order or 0) - in_orders
-    BookedSupplyInOrderInCart.objects.filter(supply=booked).delete()
-    if released > 0:
-        Supply.objects.filter(pk=booked.supply_id).update(countOnHold=Greatest(F('countOnHold') - released, 0))
-    if in_orders:
-        if released > 0:
-            booked.count_in_order = in_orders
-            booked.save(update_fields=['count_in_order'])
-    else:
-        booked.delete()
-
-
-def _drop_empty_booked_carts(place_id):
-    BookedOrderInCart.objects.filter(place=place_id, bookedsupplyinorderincart__isnull=True).delete()
-
-
 def _booked_cart_for(place, user):
     return (BookedOrderInCart.objects.filter(place=place).order_by('id').first()
             or BookedOrderInCart.objects.create(userCreated=user, place=place))
@@ -120,8 +100,8 @@ def booked_supplies_list(request, client_id):
             _staff_only(request)
             with transaction.atomic():
                 for pk in list(supplies_list.order_by('id').values_list('id', flat=True)):
-                    _release_booking(_locked_booking(pk))
-                _drop_empty_booked_carts(place.id)
+                    release_booking(_locked_booking(pk))
+                drop_empty_booked_carts(place.id)
         elif 'add_all_sups_to_cart' in request.POST:
             available = [b for b in supplies_list if b.count_not_in_orders > 0]
             if available:
@@ -133,70 +113,17 @@ def booked_supplies_list(request, client_id):
         return redirect(request.get_full_path())
 
     if 'xls_button' in request.GET:
-        response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        response['Content-Disposition'] = f"attachment; filename=Booked_Supplies_List.xlsx"
-
-        row_num = 3
-
-        wb = Workbook(response, {'in_memory': True})
-        ws = wb.add_worksheet(f'bkd_sup_list_for_{place.id}')
-        format = wb.add_format({'bold': True})
-        format.set_font_size(16)
-
-        columns_table = [{'header': '№'},
-                         {'header': 'Назва товару'},
-                         {'header': 'Пакування/Тести'},
-                         {'header': 'SMN Code'},
-                         {'header': 'REF'},
-                         {'header': 'LOT'},
-                         {'header': 'К-ть'},
-                         {'header': 'Тер.прид.'},
-                         {'header': 'Категорія'}
-                         ]
-
-        ws.write(0, 0,
-                 f'Загальний список заброньованих товарів для {place.get_place_name()}',
-                 format)
-
-        format = wb.add_format({'num_format': 'dd.mm.yyyy'})
-        format.set_font_size(12)
-
-        for row in supplies_list:
-            row_num += 1
-            name = ''
-            smn = ''
-            package = ''
-            ref = ''
-            lot = ''
-            category = ''
-            name = row.generalSupply.name
-            category = row.generalSupply.category.name if row.generalSupply.category else ''
-            if row.generalSupply.ref:
-                ref = row.generalSupply.ref
-            if row.generalSupply.SMN_code:
-                smn = row.generalSupply.SMN_code
-            if row.generalSupply.package_and_tests:
-                package = row.generalSupply.package_and_tests
-            lot = row.supply.supplyLot or ''
-            count = row.count_in_order
-            date_expired = row.date_expired.strftime("%d.%m.%Y") if row.date_expired else ''
-
-            val_row = [name, package, smn, ref, lot, count, date_expired, category]
-
-            for col_num in range(len(val_row)):
-                ws.write(row_num, 0, row_num - 3)
-                ws.write(row_num, col_num + 1, str(val_row[col_num]), format)
-
-        ws.set_column(0, 0, 5)
-        ws.set_column(1, 1, 35)
-        ws.set_column(2, 5, 15)
-        ws.set_column(6, 7, 10)
-        ws.set_column(8, 8, 15)
-
-        ws.add_table(3, 0, suppFilter.qs.count() + 3, len(columns_table) - 1, {'columns': columns_table})
-        wb.close()
-        return response
-
+        rows = []
+        for booked in supplies_list:
+            name, package, category, ref, smn = product_cells(booked.generalSupply, booked.internalName, booked.internalRef)
+            lot = booked.supply.supplyLot if booked.supply else booked.lot
+            rows.append([name, package, smn, ref, lot, booked.count_in_order or 0, booked.date_expired, category])
+        report = Report(f'Бронь {place.get_place_name()} {timezone.localdate():%d.%m.%Y}')
+        report.add_table('Бронь', [
+            ('title', f'Заброньовані товари: {place.get_place_name()}'),
+            ('info', totals_line(len(rows), sum(row[5] for row in rows))),
+        ], [NAME, PACKAGE, SMN, REF, LOT, COUNT, EXPIRES, CATEGORY], rows)
+        return report.finish()
 
     booked_list_exist_for_nav = False
     if isClient:
@@ -345,39 +272,13 @@ def plus_from_booked_supply_list_item(request):
 def delete_sup_from_booked_sups(request, sup_id):
     _staff_only(request)
     booked_sup = _locked_booking(sup_id)
-    _release_booking(booked_sup)
-    _drop_empty_booked_carts(booked_sup.supply_for_place_id)
+    release_booking(booked_sup)
+    drop_empty_booked_carts(booked_sup.supply_for_place_id)
     return _booked_row_response(request, booked_sup)
 
 
-@client_sees_only_own(Order, 'order_id')
+@require_POST
+@team_only
 def convert_order_to_booked_order(request, order_id):
-    order = get_object_or_404(Order, pk=order_id)
-    waybill_errors = delete_order_waybills(order)   # замовлення зникне, накладні мають зникнути з ним
-    if waybill_errors:
-        messages.error(request, 'Замовлення не перенесено в бронювання, бо лишилися накладні Нової Пошти. ' + ' '.join(waybill_errors))
-        return redirect('orderDetail', order.id, 0)
-    supplies_in_order = order.supplyinorder_set.all()
-    for s in supplies_in_order:
-        try:
-            supInOrder = SupplyInBookedOrder.objects.get(supply=s.supply, supply_in_preorder=s.supply_in_preorder,
-                                                         supply_for_place=order.place)
-            supInOrder.count_in_order += s.count
-        except:
-            supInOrder = SupplyInBookedOrder(
-                count_in_order=s.count_in_order,
-                generalSupply=s.generalSupply,
-                supply=s.supply,
-                supply_for_place=order.place,
-                supply_in_preorder=s.supply_in_preorder,
-                lot=s.supply.supplyLot,
-                date_expired=s.supply.expiredDate,
-                date_created=s.supply.dateCreated,
-                internalName=s.generalSupply.name,
-                internalRef=s.generalSupply.ref
-            )
-        supInOrder.save()
-        s.delete()
-    if order.supplyinorder_set.count() == 0:
-       order.delete()
-    return redirect('/orders')
+    error = convert_to_booking(order_id)
+    return JsonResponse({'error': error}, status=409) if error else JsonResponse({'success': True})

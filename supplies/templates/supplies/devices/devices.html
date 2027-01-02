@@ -17,7 +17,7 @@
     <div class="rh-main"><div class="rh-title">{% if place %}<a class="rh-back" href="/clientsInfo" title="Назад" aria-label="Назад"><i class="bi bi-chevron-left"></i></a>{% endif %}<h1>{{ title }}</h1></div>{% if place %}<div class="rh-sub"><p class="rh-org">{{ place.name }}{% if place.city_ref %}<span>, {{ place.city_ref.name }}</span>{% endif %}</p></div>{% endif %}</div>
     {% if filter %}<div class="crm-head-actions home-excel" id="ex-export">
         <a class="crm-btn" href="{% url 'devices_render_to_xls' %}?{{ filter_query }}" title="Вивантажити те, що зараз у списку"><i class="bi bi-file-earmark-excel"></i>Excel українською</a>
-        <a class="crm-btn" href="{% url 'devices_render_to_xls_en' %}?{{ filter_query }}" title="Вивантажити те, що зараз у списку"><i class="bi bi-file-earmark-excel"></i>Excel англійською</a>
+        <button type="button" class="crm-btn" disabled title="Поки вимкнено"><i class="bi bi-file-earmark-excel"></i>Excel англійською</button>
     </div>{% endif %}
 </header>
 {% if filter %}<form method="get" action="{{ request.path }}" id="ex-form" autocomplete="off"

@@ -5,13 +5,17 @@
 {% if merge_button_available %}
 <button class="crm-btn" type="submit" name="merge_choosed" title="Замовлення однієї організації стануть одним замовленням"><i class="bi bi-intersect"></i>Об'єднати</button>
 {% endif %}
+{% if send_count and request.user.is_staff %}
+<button class="crm-btn" type="button" data-send-selected title="Закрити вибрані замовлення і списати товар зі складу"><i class="bi bi-send"></i>Відправити<span class="crm-btn-count">{{ send_count }}</span></button>
+{% endif %}
 {% if np_count %}
 <span class="crm-bulk-sep" aria-hidden="true"></span>
 <button class="crm-btn" type="submit" name="print_choosed" title="Друкувати маркування НП. Буде враховано лише вибрані замовлення з накладною"><i class="bi bi-upc-scan"></i>Друк маркування<span class="crm-btn-count">{{ np_count }}</span></button>
-<button class="crm-btn" type="submit" name="add_to_register_choosed" title="Додати накладні до реєстру Нової Пошти. Буде враховано лише вибрані замовлення з накладною"><i class="bi bi-file-earmark-medical"></i>До реєстру НП<span class="crm-btn-count">{{ np_count }}</span></button>
+<button class="crm-btn" type="submit" name="add_to_register_choosed" title="Додати накладні до реєстру Нової Пошти. Буде враховано лише вибрані замовлення з накладною"><i class="bi bi-file-earmark-medical"></i>НП Реєстр<span class="crm-btn-count">{{ np_count }}</span></button>
 {% endif %}
 {% if cheked and request.user.is_staff %}
-<span class="crm-bulk-sep" aria-hidden="true"></span>
-{% if deletable_waybill_count %}<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="waybills" title="Видалити лише накладні НП, замовлення залишаться"><i class="bi bi-file-earmark-x"></i>Видалити накладні<span class="crm-btn-count">{{ deletable_waybill_count }}</span></button>{% endif %}
-<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="orders" title="Видалити вибрані замовлення разом із накладними"><i class="bi bi-trash"></i>Видалити замовлення</button>
+<div class="crm-bulk-danger">
+{% if deletable_waybill_count %}<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="waybills" title="Видалити лише накладні НП, замовлення залишаться" aria-label="Видалити накладні: {{ deletable_waybill_count }}"><i class="bi bi-trash"></i>Накладні<span class="crm-btn-count">{{ deletable_waybill_count }}</span></button>{% endif %}
+<button class="crm-btn crm-btn--danger" type="button" data-delete-selected="orders" title="Видалити вибрані замовлення разом із накладними" aria-label="Видалити замовлення"><i class="bi bi-trash"></i>Замовлення</button>
+</div>
 {% endif %}
